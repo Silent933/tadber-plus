@@ -1,4 +1,4 @@
-﻿-- تَدبير (tadber) — Core Foundation (P1) migration
+-- تَدبير (tadber) — Core Foundation (P1) migration
 -- STATUS: PREPARED FOR REVIEW. DO NOT APPLY WITHOUT EXPLICIT APPROVAL.
 -- APPROVAL GATE REQUIRED: "وافق 3 على dev <project-ref>" + backup confirmed + dev/fresh confirmed.
 -- Target: Supabase Postgres (Core DB)
@@ -78,8 +78,9 @@ create table if not exists role_permissions (
 create table if not exists user_roles (
   user_id uuid not null references users(id) on delete cascade,
   role_id uuid not null references roles(id) on delete cascade,
-  branch_id uuid references branches(id), -- optional branch scope
-  primary key (user_id, role_id, coalesce(branch_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  branch_id uuid references branches(id), -- optional branch scope (NULL = tenant-wide)
+  scope_key uuid generated always as (coalesce(branch_id, '00000000-0000-0000-0000-000000000000'::uuid)) stored,
+  primary key (user_id, role_id, scope_key)
 );
 
 -- Settings: currencies / exchange rates / taxes / payment methods / sequences
