@@ -26,3 +26,6 @@ Thumbs.db
 
 # supabase local/temp
 .supabase/
+
+supabase/.temp/
+
