@@ -37,13 +37,12 @@
 - [ ] No policy grants cross-tenant access
 - [ ] Helper functions (if any) reviewed for security definer/search_path safety
 
-## 5) Apply plan (only after explicit approval)
-1. Review `docs/P2-MIGRATION-DRAFT.sql` and this checklist with owner
-2. Get explicit approval message (e.g. "وافق على تطبيق P2 migration draft على dev")
-3. Apply schema (and only approved sections) on dev
-4. Run SQL smoke checks (tables exist, RLS enabled where intended, basic selects under RLS)
-5. Verify app reads (`/api/v1/catalog/*`, `/api/v1/inventory/*`) against dev
-6. Record result in `docs/P2-EXECUTION-LOG.md`
+## 5) Apply plan
+1. Review `docs/P2-MIGRATION-DRAFT.sql` and this checklist
+2. Apply schema (and only approved sections) on dev
+3. Run SQL smoke checks (tables exist, RLS enabled where intended, basic selects under RLS)
+4. Verify app reads (`/api/v1/catalog/*`, `/api/v1/inventory/*`) against dev
+5. Record result in `docs/P2-EXECUTION-LOG.md`
 
 ## 6) Post-apply smoke checks (after approval+apply)
 - [ ] `categories`, `products`, `product_variants`, `units`, `price_lists` exist
