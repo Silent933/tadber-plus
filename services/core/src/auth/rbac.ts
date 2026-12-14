@@ -1,0 +1,27 @@
+import type { RequestContext } from "./types.ts";
+
+function hasRole(ctx: RequestContext, roleNames: string[]): boolean {
+  const allowed = new Set(roleNames.map((r) => r.toLowerCase()));
+  return ctx.memberships.some((m) => allowed.has(m.role_name.toLowerCase()));
+}
+
+// Scaffold mode: when auth is disabled there is no user context.
+// Protected routes are already blocked when AUTH_REQUIRED=true.
+function isAnonymous(ctx: RequestContext): boolean {
+  return !ctx.authUser && ctx.memberships.length === 0;
+}
+
+const READ_ROLES = ["Owner", "Admin", "Manager", "Inventory Manager", "Accountant", "Cashier", "Viewer"];
+const MANAGE_CATALOG_ROLES = ["Owner", "Admin", "Manager", "Inventory Manager"];
+const MANAGE_INVENTORY_ROLES = ["Owner", "Admin", "Manager", "Inventory Manager"];
+const APPROVE_ROLES = ["Owner", "Admin", "Manager"];
+
+export function canRead(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, READ_ROLES); }
+export function canManageCatalog(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, MANAGE_CATALOG_ROLES); }
+export function canImportCatalog(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, MANAGE_CATALOG_ROLES); }
+export function canManageInventory(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, MANAGE_INVENTORY_ROLES); }
+export function canApproveInventory(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, APPROVE_ROLES); }
+export function canOverrideNegativeStock(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager"]); }
+
+// Backward-compatible names used by earlier scaffold files
+export function canReadCatalog(ctx: RequestContext): boolean { return canRead(ctx); }

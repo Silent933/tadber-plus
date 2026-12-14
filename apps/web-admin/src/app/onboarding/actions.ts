@@ -10,6 +10,11 @@ function text(value: FormDataEntryValue | null): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function isMissingBootstrapRpcError(message: string): boolean {
+  const m = message.toLowerCase();
+  return m.includes("bootstrap_tenant") && (m.includes("does not exist") || m.includes("could not find the function"));
+}
+
 export async function bootstrapTenantAction(
   _prevState: BootstrapState,
   formData: FormData
@@ -32,6 +37,7 @@ export async function bootstrapTenantAction(
 
   if (userError || !user) return { error: "الجلسة غير صالحة. سجّل الدخول مرة أخرى." };
 
+  // Fast path: if profile already exists, skip bootstrap.
   const { data: existingProfile } = await supabase
     .from("users")
     .select("id")
@@ -40,6 +46,27 @@ export async function bootstrapTenantAction(
 
   if (existingProfile) {
     redirect("/app");
+  }
+
+  // P1-E prep (Option A): prefer SECURITY DEFINER RPC (works with RLS enabled once migration is applied).
+  const { data: rpcData, error: rpcError } = await supabase.rpc("bootstrap_tenant", {
+    p_company_name_ar: companyNameAr,
+    p_company_name_en: companyNameEn || null,
+    p_branch_name: branchName,
+    p_currency_code: currency,
+    p_full_name: fullName
+  });
+
+  if (!rpcError) {
+    void rpcData;
+    revalidatePath("/", "layout");
+    redirect("/app");
+  }
+
+  // Compatibility fallback for current dev DB (RLS not enabled, RPC not installed yet).
+  // This preserves onboarding before migration application; after RLS is applied, RPC must exist.
+  if (!isMissingBootstrapRpcError(rpcError.message || "")) {
+    return { error: `فشل تهيئة الشركة: ${rpcError.message}` };
   }
 
   const { data: tenant, error: tenantError } = await supabase

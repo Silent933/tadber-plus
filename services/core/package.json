@@ -1,10 +1,11 @@
-﻿{
+{
   "name": "@tadber/core-service",
   "private": true,
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.ts",
-    "start": "node src/index.ts"
+    "dev": "node --watch --experimental-strip-types src/index.ts",
+    "start": "node --experimental-strip-types src/index.ts",
+    "check": "node --experimental-strip-types src/check.ts"
   }
 }

@@ -1,3 +1,14 @@
-﻿// P1 placeholder. No DB connection is configured here.
-// Next steps (after DB approval): implement /me, settings, RBAC policies.
-console.log("tadber core service placeholder");
+import { createServer } from "node:http";
+import { createApp } from "./app.ts";
+import { loadEnv } from "./config/env.ts";
+
+const env = loadEnv(process.env);
+const app = createApp({ env });
+
+const server = createServer((req, res) => {
+  void app.handle(req, res);
+});
+
+server.listen(env.PORT, () => {
+  console.log(`[tadber-core-api] listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+});

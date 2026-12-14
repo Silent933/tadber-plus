@@ -1,28 +1,56 @@
-﻿# تَدبير (tadber) — Monorepo Skeleton (P1-A)
+# Tadber (تَدبير) — Monorepo
 
-> تم إنشاء الهيكل كبداية تنفيذ P1 (بدون DB migrations منفذة).  
-> هذا skeleton للتطوير المحلي الأولي فقط.
+Tadber is a multi-tenant, modular, offline-capable shop/business management system (P1 foundation + P2 API scaffold in progress).
 
-## الهيكل
-- `apps/web-admin` — واجهة إدارة (Next.js + TypeScript)
-- `services/core` — خدمة النواة (API/Domain) - placeholder
-- `packages/shared-types` — أنواع مشتركة
-- `supabase/migrations` — ملفات ترحيل SQL (مراجعة قبل التنفيذ)
-- `supabase/seed` — بيانات تهيئة أولية (اختياري)
+## What is in this repo
+- `apps/web-admin` — Next.js (TypeScript) admin web app (P1 auth/tenant bootstrap/settings/audit UI)
+- `services/core` — Core API service scaffold (Catalog/Inventory read-only endpoints + stubs)
+- `packages/shared-types` — shared TypeScript types (placeholder)
+- `supabase/migrations` — SQL migrations (manual apply only, explicit approval required)
+- `docs/` — requirements, architecture, plans, contracts, checklists
 
-## قواعد مهمة
-- لا تضع أسرار في الملفات. استخدم `.env.local` (غير مُلتزم).
-- لا تنفذ migrations على قاعدة بيانات بدون موافقة صريحة.
-- التوكنات تُستخدم كمتغير بيئة مؤقت في terminal فقط.
+## Quick start (local)
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Create env files (do not commit secrets):
+   - `apps/web-admin/.env.local` from `apps/web-admin/.env.example`
+   - `services/core/.env` from `services/core/.env.example` (optional, for API)
+3. Run web admin:
+   ```bash
+   npm run dev:web
+   ```
+4. Run core API (optional):
+   ```bash
+   npm run dev:core
+   ```
 
-## تشغيل web-admin (بعد تثبيت الحزم)
+## Vercel deployment (web admin)
+Recommended (monorepo):
+- **Framework Preset:** Next.js
+- **Root Directory:** `apps/web-admin`
+- **Install Command:** `npm install`
+- **Build Command:** `npm run build`
+- **Output Directory:** (default)
+
+Environment variables (Vercel Project Settings):
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+Notes:
+- SQL migrations in `supabase/migrations/` are **not** run by Vercel.
+- Apply DB migrations manually (with explicit approval/backup).
+- `docs/P2-MIGRATION-DRAFT.sql` is draft only (do not apply blindly).
+
+## Checks
 ```bash
-cd apps/web-admin
-npm install
-npm run dev
+npm run lint:web
+npm run build:web
+npm run check:core
 ```
 
-## Supabase (عند الموافقة فقط)
-- راجع `supabase/migrations/202612080001_core_foundation.sql`
-- خذ نسخة احتياطية
-- نفّذ فقط على بيئة dev/fresh بعد موافقة صريحة
+## Important project rules
+- No DB migrations/RLS/real-data SQL without explicit approval.
+- No secrets/tokens in code, git, or logs.
+- Read `AGENTS.md` and `docs/` before major changes.

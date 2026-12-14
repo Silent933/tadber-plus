@@ -10,6 +10,8 @@
   "scripts": {
     "dev:web": "npm run dev -w apps/web-admin",
     "build:web": "npm run build -w apps/web-admin",
-    "lint:web": "npm run lint -w apps/web-admin"
+    "lint:web": "npm run lint -w apps/web-admin",
+    "dev:core": "npm run dev -w services/core",
+    "check:core": "npm run check -w services/core"
   }
 }

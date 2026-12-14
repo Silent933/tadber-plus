@@ -1,0 +1,96 @@
+# تَدبير (tadber) — خطوات البناء التالية (Step-by-Step)
+
+> هدف هذا الملف: متابعة البناء بدون قفزات كبيرة.  
+> آخر تحديث: 2026-12-09
+
+## تم تنفيذه
+
+### Step 1 — P1-E Apply (Dev) ✅
+- تم تطبيق `supabase/migrations/202612080002_core_rls_draft.sql` على مشروع dev `xamxvqrvcnuhayhfrvjq` (بموافقة المستخدم الصريحة).
+- نتيجة SQL Editor: `Success. No rows returned`.
+- تحقق SQL سريع: جداول Core عليها RLS + دوال bootstrap/helpers موجودة.
+
+### Step 2 — P1 Hardening بعد RLS ✅ (كود/توثيق)
+- تقوية guards:
+  - Settings: Owner/Admin/Manager
+  - Users/Roles admin: Owner/Admin
+- تحديث صفحات settings/audit لاستخدام guards أوضح.
+- إصلاح نصوص عربية متكسرة في واجهات P1 الأساسية.
+- تحديث docs حالة P1/P1-E.
+
+## خطوة حالية (مؤجلة بقرار المستخدم)
+
+### Step 3 — P1-E Functional Verification (Dev) ⏳ (DEFERRED)
+تنفيذ يدوي على المشروع dev (لا تغييرات DB):
+1. Sign up مستخدم جديد
+2. إكمال `/onboarding` (يجب أن ينجح عبر `bootstrap_tenant` RPC)
+3. تسجيل دخول مستخدم موجود وفتح `/app` و`/me`
+4. CRUD إعدادات: عملة + سعر صرف + ضريبة + طريقة دفع + تسلسل
+5. فتح `/app/audit` والتأكد من ظهور الأحداث
+6. اختبار عزل tenant (مستخدم من tenant مختلف لا يرى بيانات الآخر)
+
+**ملاحظة:** لا أستطيع إتمام هذا التحقق end-to-end بدون بيئة تشغيل محلية مربوطة بـ Supabase env ومستخدم/بيانات اختبار. (المستخدم طلب تأجيل التحقق مؤقتًا)
+
+## بعد Step 3 (تُنفّذ بالترتيب)
+
+### Step 4 — إغلاق P1 رسميًا (بعد التحقق)
+- تسجيل نتائج التحقق في docs
+- تحديث `P1-BACKLOG.md` و`IMPLEMENTATION-ORDER.md`
+- تجهيز commit (بدون push إلا بطلب المستخدم)
+
+### Step 5 — P2 (Catalog & Inventory) Design Draft ✅ (بدأت)
+- تم إنشاء مسودة التصميم: `docs/P2-CATALOG-INVENTORY-DESIGN-DRAFT.md`
+- يشمل: النطاق، نموذج البيانات المقترح، قواعد العمل، API/Events/UX/RBAC، خطة migration draft (بدون تنفيذ)، اختبارات قبول، وأسئلة حسم.
+
+### Step 6 — P2 Design Pack (Draft Ready) ✅
+- تم تثبيت قرارات المستخدم الإضافية (الرصيد السالب ممنوع افتراضيًا + بدون حد عند الاستثناء، CSV شامل، Storage للصور، bundle pricing = مجموع المكونات).
+- تم تجهيز ملفات تصميم P2:
+  - `docs/P2-CATALOG-INVENTORY-DESIGN-DRAFT.md` (محدّث)
+  - `docs/P2-MIGRATION-DRAFT.sql` (مسودة مراجعة فقط — **لا تُطبق**)
+  - `docs/P2-API-CONTRACT-DRAFT.md`
+  - `docs/P2-UX-FLOWS-DETAILED.md`
+
+### Step 7 — P2 Implementation Kickoff (API Service Scaffold) ✅
+- تم تحويل `services/core` إلى API service فعلي (Node + TypeScript عبر `--experimental-strip-types`، بدون dependencies جديدة).
+- تم تنفيذ:
+  - `GET /health`، `GET /api/v1/me`، `GET /api/v1/meta/routes`
+  - Auth/Supabase JWT context + RBAC مبدئي (Owner/Admin/Manager/Inventory Manager/…)
+  - Validation موحدة لكل المسارات (query/body/idempotency) + `X-Request-Id` + `trace_id` في الأخطاء
+  - تسجيل كل مسارات P2 (Catalog + Inventory) كعقود/stubs (Writes غالبًا `501`)
+- القراءة الفعلية (Read-only) المنفذة الآن:
+  - `GET /api/v1/catalog/categories`
+  - `GET /api/v1/catalog/products` (+ فلاتر q/category/type/is_active/barcode/sku + pagination)
+  - `GET /api/v1/catalog/products/:id` (+ variants مدمجة)
+  - `GET /api/v1/catalog/units`
+  - `GET /api/v1/catalog/price-lists`
+- طبقة DB: `services/core/src/db/supabase-rest.ts` (REST بصلاحية JWT فقط — بدون service role) + `modules/catalog/repository.ts`.
+- عند غياب إعداد Supabase: استجابة واضحة `503 DB_NOT_CONFIGURED` (بدون أي migration تلقائي).
+
+### Step 8 — P2 Inventory Read-only + Migration Review Prep ✅
+- تم تنفيذ قراءة Inventory (read-only, JWT + RLS) في `services/core`:
+  - `GET /api/v1/inventory/warehouses`
+  - `GET /api/v1/inventory/stock-items` (+ فلاتر warehouse/variant/q/low_stock/negative + pagination)
+  - `GET /api/v1/inventory/stock-items/:variantId/summary` (إجمالي + حسب المستودع)
+  - `GET /api/v1/inventory/movements` (+ فلاتر warehouse/variant/type/from/to)
+  - `GET /api/v1/inventory/batches` (+ فلاتر warehouse/variant/expiring_in_days/expired)
+- تمت إضافة `services/core/src/modules/inventory/repository.ts` وتوسيع smoke checks.
+- تم تجهيز checklist مراجعة migration (بدون تطبيق): `docs/P2-MIGRATION-REVIEW-CHECKLIST.md`.
+
+### Step 9 — P2 Migration Apply (Dev) + Real Read Verification (التالي)
+- مراجعة نهائية لـ `docs/P2-MIGRATION-DRAFT.sql` + checklist.
+- **موافقة صريحة مطلوبة قبل أي migration/RLS apply** على Supabase.
+- بعد الموافقة: تطبيق P2 draft على dev ثم تحقق فعلي لقراءات Catalog/Inventory + P1-E verification.
+- ثم بدء Writes الأولى (categories/products) عبر RPC/transactions.
+
+### Step 6 — P3 POS Offline + Sync
+- جلسة كاشير/بيع/إيصال
+- Outbox محلي + مزامنة
+- اختبارات offline/conflict
+
+### Step 7+ — P4..P8 ثم Hardening/Release
+- P4 Accounting
+- P5 CRM/Projects
+- P6 HR
+- P7 Notifications/Integrations
+- P8 Storefront
+- P9 Hardening/Pilot/Release

@@ -1,65 +1,69 @@
-﻿# تَدبير (tadber) — P1 Backlog (Core Foundation)
+# تَدبير (tadber) — P1 Backlog (Core Foundation)
 
-> أول خطة تنفيذ برمجي. هذا backlog للتنفيذ بعد الموافقة.  
-> ممنوع migrations/تطبيق SQL على DB بدون موافقة صريحة.
+> حالة التحديث: 2026-12-09 (بعد تطبيق RLS draft على dev + تقوية guards).  
+> ملاحظة: هذا backlog توثيقي/تنفيذي. لا توجد أوامر DB جديدة في هذه الخطوة.
 
-## P1 Epics
+## الحالة العامة
+- [x] P1-A (Repo/Env/Scaffold) — مكتمل مبدئيًا
+- [x] P1-B (Auth + Tenant bootstrap + `/me`/`/app`) — مكتمل مبدئيًا
+- [x] P1-C (Core settings UI/Actions) — مكتمل مبدئيًا (عملات/صرف يدوي/ضرائب/طرق دفع/تسلسلات)
+- [x] P1-D (Users/Roles basic + Audit UI) — مكتمل مبدئيًا (تبسيط P1)
+- [~] P1-E (RLS review/apply/verify) — **RLS طُبق على dev بموافقة صريحة**؛ التحقق الوظيفي بعد التطبيق **مطلوب**
 
-### EPIC P1-A: Repo & Environment (بدون DB)
-- [ ] P1-A1 إنشاء هيكل Monorepo (`apps/`, `services/`, `packages/`, `docs/`)
-- [ ] P1-A2 إعداد tooling أساسي (TypeScript, lint, format, env example)
-- [ ] P1-A3 إعداد حزمة shared types/config
-- [ ] P1-A4 إعداد README تقني للتشغيل المحلي
+## EPIC P1-A: Repo & Environment
+- [x] P1-A1 إنشاء هيكل Monorepo (`apps/`, `services/`, `packages/`, `docs/`)
+- [x] P1-A2 إعداد tooling أساسي (TypeScript, lint, env example)
+- [x] P1-A3 إعداد مسارات/ملفات مشتركة مبدئية (`src/lib/*`)
+- [x] P1-A4 إعداد README + تعليمات تشغيل/نشر أولية
 
-**DoD:** المشروع يثبت ويعمل محليًا (skeleton) بدون اتصال DB إجباري.
+**DoD:** الهيكل يبني محليًا (`lint/build`) بدون اتصال DB إلزامي.
 
-### EPIC P1-B: Core Domain Contracts
-- [ ] P1-B1 تثبيت نماذج Core (Tenant/Branch/User/Role/Permission/Settings)
-- [ ] P1-B2 تثبيت أخطاء API الموحدة وresponse envelope
-- [ ] P1-B3 تعريف middleware للصلاحيات والسياق (tenant/branch)
+## EPIC P1-B: Auth & Tenant Bootstrap
+- [x] P1-B1 ربط Supabase Auth (sign up / sign in / sign out)
+- [x] P1-B2 صفحة `/me` للسياق الحالي
+- [x] P1-B3 Bootstrap tenant/branch/admin user/owner role/base currency
+- [x] P1-B4 حماية مسارات app (`/app`, `/onboarding`, `/login`)
 
-**DoD:** العقود مكتوبة ومختبرة بوحدات بسيطة.
+**DoD:** مستخدم جديد يستطيع إنشاء شركة والانتقال للوحة. (التحقق النهائي بعد RLS: مطلوب)
 
-### EPIC P1-C: Core Schema Review (SQL DRAFT)
-- [ ] P1-C1 مراجعة `docs/P1-CORE-SCHEMA-DRAFT.sql`
-- [ ] P1-C2 إضافة RLS policies (مسودة)
-- [ ] P1-C3 مراجعة أمنية (least privilege / indexes / constraints)
-- [ ] P1-C4 تجهيز rollback plan
+## EPIC P1-C: Core Settings
+- [x] P1-C1 العملات + سعر الصرف اليدوي
+- [x] P1-C2 الضرائب (افتراضيًا غير مفعلة)
+- [x] P1-C3 طرق الدفع
+- [x] P1-C4 تسلسل المستندات
+- [x] P1-C5 Audit log عند تغييرات الإعدادات
 
-**DoD:** SQL جاهز للمراجعة النهائية فقط (لا تنفيذ).
+**DoD:** CRUD أساسي يعمل مع tenant scope + audit.
 
-### EPIC P1-D: Auth & Tenant Bootstrap (بعد موافقة DB)
-- [ ] P1-D1 ربط Supabase Auth
-- [ ] P1-D2 `/me` endpoint
-- [ ] P1-D3 bootstrap tenant/branch/admin user
-- [ ] P1-D4 تسجيل Audit للأحداث الإدارية
+## EPIC P1-D: Users/Roles + Audit Visibility
+- [x] P1-D1 عرض المستخدمين داخل tenant
+- [x] P1-D2 إنشاء دور وربط مستخدم بدور (مع فرع اختياري)
+- [x] P1-D3 صفحة سجل التدقيق `/app/audit`
+- [~] P1-D4 توسيع RBAC من التبسيط الحالي إلى مصفوفة الصلاحيات الكاملة (`docs/PERMISSIONS-MATRIX.md`)
 
-**DoD:** تسجيل دخول + سياق tenant يعمل.
+**DoD الحالي (P1):** Owner/Admin يديران المستخدمين والأدوار؛ Owner/Admin/Manager يديرون إعدادات tenant.
 
-### EPIC P1-E: Settings & RBAC UI/API
-- [ ] P1-E1 إدارة العملات وسعر الصرف اليدوي
-- [ ] P1-E2 إدارة الضرائب (افتراضي Off) وطرق الدفع
-- [ ] P1-E3 إدارة المستخدمين والأدوار
-- [ ] P1-E4 حماية الشاشات/الـ endpoints حسب RBAC
+## EPIC P1-E: RLS & Verification (Dev)
+- [x] P1-E1 مراجعة مسودة RLS + bootstrap RPC
+- [x] P1-E2 تطبيق RLS draft على dev (`xamxvqrvcnuhayhfrvjq`) بموافقة صريحة
+- [ ] P1-E3 تحقق وظيفي بعد التطبيق (checklist)
+- [ ] P1-E4 تثبيت نتيجة التحقق وتحديث الحالة
 
-**DoD:** سيناريو إعداد سوريا يكتمل.
+### P1-E3 Checklist (يجب تنفيذها على dev)
+- [ ] مستخدم جديد: signup -> onboarding (RPC bootstrap_tenant) -> نجاح إنشاء tenant/branch/user/owner role/currency
+- [ ] مستخدم موجود: login -> `/app` -> `/me`
+- [ ] إعدادات: CRUD (currency, exchange rate, tax, payment method, sequence)
+- [ ] Audit: ظهور أحداث create في `/app/audit`
+- [ ] عزل Tenant: مستخدم tenant آخر لا يرى بيانات tenant الأول
 
-### EPIC P1-F: Acceptance & Hardening
-- [ ] P1-F1 تنفيذ CORE-001..CORE-005
-- [ ] P1-F2 تحقق أمني (tenant isolation/RBAC/audit)
-- [ ] P1-F3 تقرير مخاطر/ديون تقنية
+## مخرجات P1 الحالية (ملفات رئيسية)
+- `apps/web-admin/*` (Next.js app)
+- `supabase/migrations/202612080001_core_foundation.sql` (مطبق سابقًا)
+- `supabase/migrations/202612080002_core_rls_draft.sql` (مطبق على dev)
+- `docs/P1-E-RLS-APPLY-CHECKLIST.md`
 
-**DoD:** P1 مقبول للانتقال إلى P2.
-
-## الترتيب التنفيذي داخل P1 (ابدأ هنا)
-1. P1-A1..A4
-2. P1-B1..B3
-3. P1-C1..C4 (مراجعة فقط)
-4. توقف لطلب موافقة DB
-5. P1-D/E/F
-
-## مخرجات جاهزة الآن (تم)
-- [x] ترتيب التنفيذ العام (`docs/IMPLEMENTATION-ORDER.md`)
-- [x] خطة P1 تفصيلية (`docs/P1-CORE-FOUNDATION-PLAN.md`)
-- [x] مسودة SQL لـ Core (`docs/P1-CORE-SCHEMA-DRAFT.sql`)
-- [x] Seed مقترح لسوريا/مستحضرات (`docs/SEED-SYRIA-COSMETICS.md`)
+## المخاطر/النواقص المفتوحة
+- التحقق الوظيفي بعد RLS لم يُنفذ بعد.
+- RBAC ما زال مبسطًا (ليس صلاحيات دقيقة لكل شاشة/إجراء).
+- لا يوجد after-action smoke test آلي (يعتمد على بيئة/بيانات dev).
+- ترميز بعض ملفات docs القديمة قد يكون متضررًا (mojibake) ويحتاج تنظيف لاحق.
