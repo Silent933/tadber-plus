@@ -5,9 +5,9 @@ export type PageParams = { limit: number; offset: number };
 export type PageResult<T> = { rows: T[]; meta: { total: number | null; limit: number; offset: number; next_offset: number | null } };
 
 const WAREHOUSE_SELECT = "id,tenant_id,branch_id,name_ar,name_en,code,is_default,allow_negative_stock,is_active,created_at,updated_at";
-const STOCK_ITEM_SELECT = "id,tenant_id,warehouse_id,variant_id,on_hand_qty,reserved_qty,avg_cost,last_cost,min_qty,currency_code,updated_at";
-const MOVEMENT_SELECT = "id,tenant_id,warehouse_id,variant_id,batch_id,movement_type,qty_in_base,unit_cost,currency_code,reference_type,reference_id,reason,allow_negative_override,actor_user_id,occurred_at,created_at";
-const BATCH_SELECT = "id,tenant_id,variant_id,warehouse_id,batch_no,expiry_date,manufacture_date,received_at,qty_on_hand,qty_reserved,unit_cost,currency_code,is_active,created_at,updated_at";
+const STOCK_ITEM_SELECT = "id,tenant_id,warehouse_id,variant_id,on_hand_qty,reserved_qty,avg_cost,last_cost,min_qty,max_qty,created_at,updated_at";
+const MOVEMENT_SELECT = "id,tenant_id,branch_id,warehouse_id,variant_id,batch_id,movement_type,qty,unit_id,qty_in_base,unit_cost,currency_code,reference_type,reference_id,idempotency_key,occurred_at,note,created_by,created_at";
+const BATCH_SELECT = "id,tenant_id,variant_id,warehouse_id,batch_no,expiry_date,manufactured_at,received_at,qty_on_hand,unit_cost,is_active,created_at,updated_at";
 
 function pageMeta(total: number | null, limit: number, offset: number) {
   return { total, limit, offset, next_offset: total !== null && offset + limit < total ? offset + limit : null };
@@ -111,8 +111,8 @@ export async function listStockItems<T = unknown>(env: AppEnv, token: string, te
 }
 
 export async function getStockSummary(env: AppEnv, token: string, tenantId: string, variantId: string) {
-  const result = await restSelect<{ warehouse_id: string; variant_id: string; on_hand_qty: number | string; reserved_qty: number | string; avg_cost: number | string | null; last_cost: number | string | null; currency_code: string | null; updated_at: string }>(env, token, "stock_items", {
-    select: "warehouse_id,variant_id,on_hand_qty,reserved_qty,avg_cost,last_cost,currency_code,updated_at",
+  const result = await restSelect<{ warehouse_id: string; variant_id: string; on_hand_qty: number | string; reserved_qty: number | string; avg_cost: number | string | null; last_cost: number | string | null; updated_at: string }>(env, token, "stock_items", {
+    select: "warehouse_id,variant_id,on_hand_qty,reserved_qty,avg_cost,last_cost,updated_at",
     tenant_id: "eq." + tenantId,
     variant_id: "eq." + variantId,
     order: "warehouse_id.asc",
@@ -195,6 +195,6 @@ export async function listBatches<T = unknown>(env: AppEnv, token: string, tenan
     const end = new Date(now.getTime() + q.expiring_in_days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     params.and = `(expiry_date.gte.${today},expiry_date.lte.${end})`;
   }
-  const result = await restSelect<T>(env, token, "product_batches", params);
+  const result = await restSelect<T>(env, token, "stock_batches", params);
   return { rows: result.rows, meta: pageMeta(result.total, q.limit, q.offset) };
 }
