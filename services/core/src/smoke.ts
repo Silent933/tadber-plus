@@ -44,9 +44,14 @@ async function main() {
   await hit("products_bad_query_400", baseB, "/api/v1/catalog/products?foo=1");
   await hit("product_by_bad_id_400", baseB, "/api/v1/catalog/products/not-a-uuid");
   await hit("stock_summary_bad_id_400", baseB, "/api/v1/inventory/stock-items/not-a-uuid/summary");
-  await hit("create_category_write_stub_501", baseB, "/api/v1/catalog/categories", { method:"POST", headers: { "content-type":"application/json" }, body: JSON.stringify({ name_ar:"x" }) });
-  await hit("adjustment_missing_idempotency_400", baseB, "/api/v1/inventory/movements/adjustment", { method:"POST", headers: { "content-type":"application/json" }, body: JSON.stringify({ warehouse_id:"w", variant_id:"v", qty_delta_in_base:-1, reason:"x" }) });
-  await hit("adjustment_with_idempotency_501", baseB, "/api/v1/inventory/movements/adjustment", { method:"POST", headers: { "content-type":"application/json", "Idempotency-Key":"test-key-1" }, body: JSON.stringify({ warehouse_id:"w", variant_id:"v", qty_delta_in_base:-1, reason:"x" }) });
+  await hit("create_category_no_db_503", baseB, "/api/v1/catalog/categories", { method:"POST", headers: { "content-type":"application/json" }, body: JSON.stringify({ name_ar:"x" }) });
+  await hit("create_warehouse_no_db_503", baseB, "/api/v1/inventory/warehouses", { method:"POST", headers: { "content-type":"application/json" }, body: JSON.stringify({ name_ar:"Main" }) });
+  await hit("adjustment_missing_idempotency_400", baseB, "/api/v1/inventory/movements/adjustment", { method:"POST", headers: { "content-type":"application/json" }, body: JSON.stringify({ warehouse_id:"00000000-0000-0000-0000-000000000001", variant_id:"00000000-0000-0000-0000-000000000002", qty_delta_in_base:-1, reason:"x" }) });
+  await hit("adjustment_with_idempotency_no_db_503", baseB, "/api/v1/inventory/movements/adjustment", { method:"POST", headers: { "content-type":"application/json", "Idempotency-Key":"test-key-1" }, body: JSON.stringify({ warehouse_id:"00000000-0000-0000-0000-000000000001", variant_id:"00000000-0000-0000-0000-000000000002", qty_delta_in_base:-1, reason:"x" }) });
+  await hit("opening_balance_missing_idempotency_400", baseB, "/api/v1/inventory/movements/opening-balance", { method:"POST", headers: { "content-type":"application/json" }, body: JSON.stringify({ warehouse_id:"00000000-0000-0000-0000-000000000001", variant_id:"00000000-0000-0000-0000-000000000002", qty:5 }) });
+  await hit("opening_balance_with_idempotency_no_db_503", baseB, "/api/v1/inventory/movements/opening-balance", { method:"POST", headers: { "content-type":"application/json", "Idempotency-Key":"test-key-2" }, body: JSON.stringify({ warehouse_id:"00000000-0000-0000-0000-000000000001", variant_id:"00000000-0000-0000-0000-000000000002", qty:5 }) });
+  await hit("transfer_complete_missing_idempotency_400", baseB, "/api/v1/inventory/transfers/00000000-0000-0000-0000-000000000099/complete", { method:"POST", headers: { "content-type":"application/json" }, body: JSON.stringify({}) });
+  await hit("transfer_complete_with_idempotency_no_db_503", baseB, "/api/v1/inventory/transfers/00000000-0000-0000-0000-000000000099/complete", { method:"POST", headers: { "content-type":"application/json", "Idempotency-Key":"test-key-3" }, body: JSON.stringify({}) });
   await new Promise<void>((resolve) => serverB.close(() => resolve()));
 
   const summary = results.map((r) => `${r.name}=${r.status}`);

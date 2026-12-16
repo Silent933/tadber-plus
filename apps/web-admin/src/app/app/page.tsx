@@ -16,7 +16,7 @@ export default async function AppPage() {
       <header style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", marginBottom: 20 }}>
         <div>
           <h1 style={{ margin: 0 }}>لوحة تدبير</h1>
-          <p style={{ margin: "6px 0 0", color: "#666" }}>P1: المصادقة + إنشاء المستأجر + إعدادات أساسية (بعد تطبيق RLS على dev).</p>
+          <p style={{ margin: "6px 0 0", color: "#666" }}>P1 foundation جاهز + بدء شريحة P2 (الكتالوج/المخزون) كواجهات إدارية أولية.</p>
         </div>
         <form action={signOutAction}>
           <button type="submit" style={btnStyle}>تسجيل الخروج</button>
@@ -34,6 +34,28 @@ export default async function AppPage() {
           {canManageSettings(ctx) ? <Link href="/app/audit" style={secondaryLinkBtnStyle}>سجل التدقيق</Link> : null}
         </div>
       </section>
+
+      {canManageSettings(ctx) ? (
+        <section style={{ ...cardStyle, marginTop: 16 }}>
+          <h2 style={{ marginTop: 0 }}>P2 - الكتالوج والمخزون (شريحة 1)</h2>
+          <p style={{ marginTop: 0, color: "#666" }}>شاشات أساسية للكتالوج/المخزون. تتطلب تطبيق P2 schema + RLS policies على Supabase.</p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <Link href="/app/catalog/categories" style={secondaryLinkBtnStyle}>التصنيفات</Link>
+            <Link href="/app/catalog/units" style={secondaryLinkBtnStyle}>الوحدات</Link>
+            <Link href="/app/catalog/price-lists" style={secondaryLinkBtnStyle}>قوائم الأسعار</Link>
+            <Link href="/app/catalog/products" style={secondaryLinkBtnStyle}>المنتجات</Link>
+            <Link href="/app/inventory/warehouses" style={secondaryLinkBtnStyle}>المستودعات</Link>
+            <Link href="/app/inventory/stock-items" style={secondaryLinkBtnStyle}>أرصدة الأصناف</Link>
+            <Link href="/app/inventory/movements" style={secondaryLinkBtnStyle}>حركات المخزون</Link>
+            <Link href="/app/inventory/opening-balance" style={secondaryLinkBtnStyle}>الرصيد الافتتاحي</Link>
+            <Link href="/app/inventory/opening-stock-import" style={secondaryLinkBtnStyle}>استيراد رصيد افتتاحي (CSV)</Link>
+            <Link href="/app/inventory/adjustments" style={secondaryLinkBtnStyle}>تسوية مخزون</Link>
+            <Link href="/app/inventory/transfers" style={secondaryLinkBtnStyle}>تحويلات المخزون</Link>
+            <Link href="/app/inventory/counts" style={secondaryLinkBtnStyle}>جرد المخزون</Link>
+            <Link href="/app/inventory/damage-expiry" style={secondaryLinkBtnStyle}>تالف / منتهي الصلاحية</Link>
+          </div>
+        </section>
+      ) : null}
     </main>
   );
 }

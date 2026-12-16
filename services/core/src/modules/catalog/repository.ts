@@ -1,5 +1,5 @@
 import type { AppEnv } from "../../config/env.ts";
-import { restSelect } from "../../db/supabase-rest.ts";
+import { restSelect, restInsert, restPatch, restDelete } from "../../db/supabase-rest.ts";
 
 const CATEGORY_SELECT = "id,tenant_id,parent_id,name_ar,name_en,is_active,sort_order,created_at,updated_at";
 const UNIT_SELECT = "id,tenant_id,name_ar,name_en,code,is_active,created_at,updated_at";
@@ -115,6 +115,83 @@ export async function getProductById<T = unknown>(env: AppEnv, token: string, te
   return result.rows[0] ?? null;
 }
 
+export async function createProduct<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
+  const rows = await restInsert<T>(env, token, "products", payload, { select: PRODUCT_SELECT });
+  return rows[0] ?? null;
+}
+
+export async function updateProduct<T = unknown>(env: AppEnv, token: string, tenantId: string, id: string, payload: Record<string, unknown>) {
+  const rows = await restPatch<T>(env, token, "products", { tenant_id: "eq." + tenantId, id: "eq." + id, select: PRODUCT_SELECT }, payload);
+  return rows[0] ?? null;
+}
+
+export async function createVariant<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
+  const rows = await restInsert<T>(env, token, "product_variants", payload, { select: "*" });
+  return rows[0] ?? null;
+}
+
+export async function updateVariant<T = unknown>(env: AppEnv, token: string, tenantId: string, id: string, payload: Record<string, unknown>) {
+  const rows = await restPatch<T>(env, token, "product_variants", { tenant_id: "eq." + tenantId, id: "eq." + id, select: "*" }, payload);
+  return rows[0] ?? null;
+}
+
+const BARCODE_SELECT = "id,tenant_id,variant_id,unit_id,barcode,barcode_type,is_primary,created_at,updated_at";
+const PRICE_SELECT = "id,tenant_id,price_list_id,variant_id,unit_id,base_price,base_currency_code,min_price,cost_price,is_active,created_at,updated_at";
+const CONVERSION_SELECT = "id,tenant_id,product_id,unit_id,to_base_factor,is_base,is_sell_unit,is_purchase_unit,is_default_sell_unit,is_default_purchase_unit,created_at,updated_at";
+
+export async function listVariantBarcodes<T = unknown>(env: AppEnv, token: string, tenantId: string, variantId: string) {
+  return restSelect<T>(env, token, "product_barcodes", {
+    select: BARCODE_SELECT,
+    tenant_id: "eq." + tenantId,
+    variant_id: "eq." + variantId,
+    order: "is_primary.desc,created_at.desc",
+    limit: 200,
+  });
+}
+export async function createVariantBarcode<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
+  const rows = await restInsert<T>(env, token, "product_barcodes", payload, { select: BARCODE_SELECT });
+  return rows[0] ?? null;
+}
+export async function deleteVariantBarcode<T = unknown>(env: AppEnv, token: string, tenantId: string, variantId: string, barcodeId: string) {
+  const rows = await restDelete<T>(env, token, "product_barcodes", { tenant_id: "eq." + tenantId, variant_id: "eq." + variantId, id: "eq." + barcodeId, select: BARCODE_SELECT });
+  return rows[0] ?? null;
+}
+
+export async function listVariantPrices<T = unknown>(env: AppEnv, token: string, tenantId: string, variantId: string, priceListId?: string) {
+  const params: Record<string, string | number | boolean | undefined> = {
+    select: PRICE_SELECT,
+    tenant_id: "eq." + tenantId,
+    variant_id: "eq." + variantId,
+    order: "created_at.desc",
+    limit: 200,
+  };
+  if (priceListId) params.price_list_id = "eq." + priceListId;
+  return restSelect<T>(env, token, "product_prices", params);
+}
+export async function createVariantPrice<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
+  const rows = await restInsert<T>(env, token, "product_prices", payload, { select: PRICE_SELECT });
+  return rows[0] ?? null;
+}
+export async function updateVariantPrice<T = unknown>(env: AppEnv, token: string, tenantId: string, id: string, payload: Record<string, unknown>) {
+  const rows = await restPatch<T>(env, token, "product_prices", { tenant_id: "eq." + tenantId, id: "eq." + id, select: PRICE_SELECT }, payload);
+  return rows[0] ?? null;
+}
+
+export async function listProductUnitConversions<T = unknown>(env: AppEnv, token: string, tenantId: string, productId: string) {
+  return restSelect<T>(env, token, "product_unit_conversions", {
+    select: CONVERSION_SELECT,
+    tenant_id: "eq." + tenantId,
+    product_id: "eq." + productId,
+    order: "is_base.desc,to_base_factor.asc",
+    limit: 200,
+  });
+}
+export async function upsertProductUnitConversion<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
+  const rows = await restInsert<T>(env, token, "product_unit_conversions", payload, { select: CONVERSION_SELECT, on_conflict: "tenant_id,product_id,unit_id" }, { upsert: true });
+  return rows[0] ?? null;
+}
+
+
 export async function listUnits<T = unknown>(env: AppEnv, token: string, tenantId: string, q: PageParams & { q?: string; is_active?: boolean }) {
   const params: Record<string, string | number | boolean | undefined> = {
     select: UNIT_SELECT,
@@ -143,4 +220,39 @@ export async function listPriceLists<T = unknown>(env: AppEnv, token: string, te
 
   const result = await restSelect<T>(env, token, "price_lists", params);
   return { rows: result.rows, meta: pageMeta(result.total, q.limit, q.offset) };
+}
+
+
+export async function createCategory<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
+  const rows = await restInsert<T>(env, token, "categories", payload, { select: CATEGORY_SELECT });
+  return rows[0] ?? null;
+}
+
+export async function updateCategory<T = unknown>(env: AppEnv, token: string, tenantId: string, id: string, payload: Record<string, unknown>) {
+  const rows = await restPatch<T>(env, token, "categories", { tenant_id: "eq." + tenantId, id: "eq." + id, select: CATEGORY_SELECT }, payload);
+  return rows[0] ?? null;
+}
+
+export async function listUnitsRaw<T = unknown>(env: AppEnv, token: string, tenantId: string, q: PageParams & { q?: string; is_active?: boolean }) {
+  return listUnits<T>(env, token, tenantId, q);
+}
+
+export async function createUnit<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
+  const rows = await restInsert<T>(env, token, "units", payload, { select: UNIT_SELECT });
+  return rows[0] ?? null;
+}
+
+export async function updateUnit<T = unknown>(env: AppEnv, token: string, tenantId: string, id: string, payload: Record<string, unknown>) {
+  const rows = await restPatch<T>(env, token, "units", { tenant_id: "eq." + tenantId, id: "eq." + id, select: UNIT_SELECT }, payload);
+  return rows[0] ?? null;
+}
+
+export async function createPriceList<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
+  const rows = await restInsert<T>(env, token, "price_lists", payload, { select: PRICE_LIST_SELECT });
+  return rows[0] ?? null;
+}
+
+export async function updatePriceList<T = unknown>(env: AppEnv, token: string, tenantId: string, id: string, payload: Record<string, unknown>) {
+  const rows = await restPatch<T>(env, token, "price_lists", { tenant_id: "eq." + tenantId, id: "eq." + id, select: PRICE_LIST_SELECT }, payload);
+  return rows[0] ?? null;
 }

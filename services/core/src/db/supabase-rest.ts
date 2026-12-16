@@ -41,34 +41,93 @@ function buildQuery(params: QueryParams): string {
 }
 
 // RLS-aware REST read using the caller's JWT (never the service role key).
-export async function restSelect<T>(env: AppEnv, token: string, table: string, params: QueryParams): Promise<RestResult<T>> {
+function restBase(env: AppEnv) {
   if (!isDbConfigured(env)) throw new DbNotConfiguredError();
-  const baseUrl = env.SUPABASE_URL as string;
-  const anonKey = env.SUPABASE_ANON_KEY as string;
+  return {
+    baseUrl: (env.SUPABASE_URL as string).replace(/\/+$/, ""),
+    anonKey: env.SUPABASE_ANON_KEY as string,
+  };
+}
 
-  const qs = buildQuery(params);
-  const url = baseUrl.replace(/\/+$/, "") + "/rest/v1/" + table + (qs ? "?" + qs : "");
-
+function authHeaders(token: string, anonKey: string, prefer?: string): Headers {
   const headers = new Headers();
   headers.set("apikey", anonKey);
   headers.set("Authorization", "Bearer " + token);
   headers.set("Accept", "application/json");
-  headers.set("Prefer", "count=exact");
+  if (prefer) headers.set("Prefer", prefer);
+  return headers;
+}
 
-  const res = await fetch(url, { headers });
-  if (!res.ok) {
-    let detail = "";
-    try {
-      detail = JSON.stringify(await res.json());
-    } catch {
-      detail = await res.text().catch(() => "");
-    }
-    throw new DbQueryError(res.status, detail.slice(0, 500));
+async function parseErrorDetail(res: Response): Promise<string> {
+  let detail = "";
+  try {
+    detail = JSON.stringify(await res.json());
+  } catch {
+    detail = await res.text().catch(() => "");
   }
+  return detail.slice(0, 500);
+}
+
+// RLS-aware REST read using the caller's JWT (never the service role key).
+export async function restSelect<T>(env: AppEnv, token: string, table: string, params: QueryParams): Promise<RestResult<T>> {
+  const { baseUrl, anonKey } = restBase(env);
+  const qs = buildQuery(params);
+  const url = baseUrl + "/rest/v1/" + table + (qs ? "?" + qs : "");
+
+  const res = await fetch(url, { headers: authHeaders(token, anonKey, "count=exact") });
+  if (!res.ok) throw new DbQueryError(res.status, await parseErrorDetail(res));
 
   const rows = (await res.json()) as T[];
   const contentRange = res.headers.get("content-range") || "";
   const m = contentRange.match(/\/(\d+)$/);
   const total = m ? Number(m[1]) : null;
   return { rows, total };
+}
+
+export async function restInsert<T>(env: AppEnv, token: string, table: string, body: Record<string, unknown>, params: QueryParams = {}, opts?: { upsert?: boolean }): Promise<T[]> {
+  const { baseUrl, anonKey } = restBase(env);
+  const qs = buildQuery({ select: "*", ...params });
+  const url = baseUrl + "/rest/v1/" + table + (qs ? "?" + qs : "");
+  const prefer = opts?.upsert ? "return=representation,resolution=merge-duplicates" : "return=representation";
+  const headers = authHeaders(token, anonKey, prefer);
+  headers.set("Content-Type", "application/json");
+  const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new DbQueryError(res.status, await parseErrorDetail(res));
+  const rows = (await res.json()) as T[];
+  return rows;
+}
+
+export async function restPatch<T>(env: AppEnv, token: string, table: string, params: QueryParams, body: Record<string, unknown>): Promise<T[]> {
+  const { baseUrl, anonKey } = restBase(env);
+  const qs = buildQuery({ select: "*", ...params });
+  const url = baseUrl + "/rest/v1/" + table + (qs ? "?" + qs : "");
+  const headers = authHeaders(token, anonKey, "return=representation");
+  headers.set("Content-Type", "application/json");
+  const res = await fetch(url, { method: "PATCH", headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new DbQueryError(res.status, await parseErrorDetail(res));
+  const rows = (await res.json()) as T[];
+  return rows;
+}
+
+export async function restDelete<T>(env: AppEnv, token: string, table: string, params: QueryParams): Promise<T[]> {
+  const { baseUrl, anonKey } = restBase(env);
+  const qs = buildQuery({ select: "*", ...params });
+  const url = baseUrl + "/rest/v1/" + table + (qs ? "?" + qs : "");
+  const headers = authHeaders(token, anonKey, "return=representation");
+  const res = await fetch(url, { method: "DELETE", headers });
+  if (!res.ok) throw new DbQueryError(res.status, await parseErrorDetail(res));
+  const rows = (await res.json()) as T[];
+  return rows;
+}
+
+export async function restRpc<T>(env: AppEnv, token: string, fn: string, body: Record<string, unknown>): Promise<T> {
+  const { baseUrl, anonKey } = restBase(env);
+  const url = baseUrl + "/rest/v1/rpc/" + fn;
+  const headers = authHeaders(token, anonKey, "return=representation");
+  headers.set("Content-Type", "application/json");
+  const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new DbQueryError(res.status, await parseErrorDetail(res));
+  const text = await res.text();
+  if (!text) return undefined as T;
+  try { return JSON.parse(text) as T; } catch { return text as unknown as T; }
 }

@@ -94,3 +94,15 @@
 - P7 Notifications/Integrations
 - P8 Storefront
 - P9 Hardening/Pilot/Release
+
+### Step 9.1 -- P2 Catalog slice (local code done)
+- Core API: implemented catalog read+basic write endpoints for categories/units/price-lists/products/variants/warehouses, plus barcodes/prices/unit-conversions endpoints (JWT + RLS-aware REST).
+- Web Admin: added /app/catalog/categories, /units, /price-lists, /products, /products/[id], /app/inventory/warehouses.
+- Product detail page now supports: create variant, add/delete barcode, upsert unit conversion, upsert price.
+- Verification (local):
+  - `npm run check:core` OK (61 routes)
+  - smoke test OK
+  - `npm run lint:web` OK
+  - `npm run build:web` OK
+- Pending (needs DB apply/credentials): apply supabase/migrations/202612090001_p2_catalog_inventory_rls_draft.sql on dev, then run real CRUD smoke with authenticated tenant user.
+- Next coding slice: inventory transactional RPCs (opening balance / adjustment / transfer / count) + API endpoints + UI.

@@ -1,0 +1,86 @@
+# P2 Execution Log (Catalog & Inventory)
+
+## 2026-12-09 (Slice 1 - in progress)
+- Started "big phase" implementation (P2 slice 1): safe foundational CRUD + web-admin scaffolding.
+- Planned in this slice (code/docs only):
+  - Core API: add RLS-aware Supabase REST write helpers (insert/update) and implement basic catalog/inventory CRUD endpoints (categories/units/price-lists/warehouses) instead of 501.
+  - Web Admin: add initial Catalog/Inventory pages for categories/units/price-lists/warehouses (server actions + audit log).
+  - Docs: add P2 RLS draft migration file for review (NOT applied automatically).
+- Not in this slice:
+  - Applying RLS/SQL on Supabase (needs explicit confirmation before execution)
+  - Inventory transactional logic (opening balance/adjust/transfer/count approvals) which should use RPC/transactions
+  - End-to-end verification against live dev DB in this environment (pending)
+
+### Slice 2 (in progress on same day)
+- Added P2 RLS draft migration file for review: `supabase/migrations/202612090001_p2_catalog_inventory_rls_draft.sql` (NOT applied).
+- Extended Core API catalog writes (RLS-aware, JWT): `POST/PATCH /api/v1/catalog/products` and product variants create/patch.
+- Added web-admin products page (`/app/catalog/products`) with basic create form + default-variant auto-creation for simple products.
+- Updated dashboard links.
+
+## Verification (local)
+- `npm run check:core` — PASS
+- `services/core/src/smoke.ts` — PASS (after smoke update for new 503 write behavior)
+- `npm run lint:web` — PASS
+- `npm run build:web` — PASS
+
+
+### Slice 3 (2026-12-16, local code)
+- Core API:
+  - Added `restDelete` + upsert support in `services/core/src/db/supabase-rest.ts`.
+  - Implemented catalog endpoints (real handlers): variant barcodes list/create/delete, product unit-conversions list/put(upsert), variant prices list/put(create/update).
+- Web Admin:
+  - Added product detail page: `apps/web-admin/src/app/app/catalog/products/[id]` (variants table + create variant form, barcodes add/delete, unit conversions upsert, prices upsert).
+  - Linked products list to detail page.
+- Verification (local): `npm run check:core` PASS, `services/core/src/smoke.ts` PASS, `npm run lint:web` PASS, `npm run build:web` PASS.
+- Not applied: P2 RLS draft migration on Supabase dev (file ready: `supabase/migrations/202612090001_p2_catalog_inventory_rls_draft.sql`).
+
+
+### Slice 4 (2026-12-16, local code) - Inventory transactional start (RPC + API wiring + UI)
+- Core API:
+  - Added `restRpc()` in `services/core/src/db/supabase-rest.ts` (JWT/RLS-aware RPC call, no service role).
+  - Wired inventory endpoints to RPC calls:
+    - `POST /api/v1/inventory/movements/opening-balance`
+    - `POST /api/v1/inventory/movements/adjustment`
+  - Added basic request validation (UUIDs, qty, reason) before RPC call.
+- Supabase (DRAFT migration only, NOT applied):
+  - Added `supabase/migrations/202612160001_p2_inventory_rpcs_draft.sql`
+  - Functions: `public.inventory_post_opening_balance(p jsonb)`, `public.inventory_post_adjustment(p jsonb)`
+  - Features: tenant-scoped idempotency (`stock_movements.idempotency_key`), stock item upsert/update, negative-stock block (override flag), basic avg/last cost update.
+- Web Admin:
+  - Added pages/forms:
+    - `/app/inventory/opening-balance`
+    - `/app/inventory/adjustments`
+  - Dashboard links updated.
+- Verification (local): `npm run check:core` PASS, `node --experimental-strip-types services/core/src/smoke.ts` PASS, `npm run lint:web` PASS, `npm run build:web` PASS.
+- Pending / important:
+  - Apply P2 RLS draft + P2 RPC draft on Supabase dev (explicit review/approval first).
+  - Real end-to-end test with authenticated tenant user (DB + RLS + RPC) still pending.
+  - Adjustment negative-delta ledger representation needs review (stock_items is correct; movement sign currently encoded via `reference_type` + abs qty).
+
+
+### Slice 5 (2026-12-16, local code) - Transfers (MVP)
+- Core API:
+  - Implemented transfers read/write endpoints (RLS-aware): `GET /api/v1/inventory/transfers`, `GET /api/v1/inventory/transfers/:id`, `POST /api/v1/inventory/transfers` (header+lines), `POST /api/v1/inventory/transfers/:id/complete` (RPC).
+  - `submit/cancel` remain scaffold (`501`) for now.
+- Supabase (DRAFT migration only, NOT applied):
+  - Extended `supabase/migrations/202612160001_p2_inventory_rpcs_draft.sql` with `public.inventory_complete_transfer(p jsonb)`.
+  - Transfer completion RPC: locks transfer/items, blocks negative source stock, writes `transfer_out`/`transfer_in` movements, marks transfer completed, idempotent by idempotency key.
+  - Added `GRANT EXECUTE` to `authenticated` for inventory RPC draft functions.
+- Web Admin:
+  - Added `/app/inventory/transfers` (create draft transfer with one line + complete transfer action via RPC).
+  - Added dashboard link.
+- Verification (local): `npm run check:core` PASS (62 routes), `node --experimental-strip-types services/core/src/smoke.ts` PASS, `npm run lint:web` PASS, `npm run build:web` PASS.
+- Pending:
+  - Apply P2 RLS draft + P2 RPC draft migrations on Supabase dev (explicit review/approval), then real end-to-end test.
+  - Transfer submit/cancel, multi-line UI, batch-destination handling, and stronger atomicity for header+lines create.
+
+
+### Slice 6 (2026-12-16, local code) - Inventory counts (MVP API + Web UI draft)
+- Core API (RLS-aware): added counts endpoints (`GET/POST /api/v1/inventory/counts`, `GET /:id`, `POST /:id/lines`, `POST /:id/submit`, `POST /:id/approve` RPC, `POST /:id/cancel`).
+- SQL RPC draft (NOT applied): added `public.inventory_approve_count(p jsonb)` to `supabase/migrations/202612160001_p2_inventory_rpcs_draft.sql` (idempotent, negative-stock guard, writes adjustment movements, marks count approved).
+- Web Admin: added `/app/inventory/counts` MVP page (create count, add counted line, submit, approve, cancel) + dashboard link.
+- Verification (local): `npm run check:core` PASS (63 routes), `node --experimental-strip-types services/core/src/smoke.ts` PASS, `npm run lint:web` PASS, `npm run build:web` PASS.
+- Also added (same local session): `inventory_post_damage_expiry` RPC draft + wired `POST /api/v1/inventory/movements/damage-expiry` in Core API (idempotent, negative-stock guard, batch qty decrement when batch provided). No web-admin UI yet for damage/expiry.
+- Also added (same local session): opening-stock CSV import MVP (`POST /api/v1/inventory/import/opening-stock/dry-run` + commit endpoint wired to draft RPC `inventory_import_opening_stock_commit`) and Web Admin page `/app/inventory/opening-stock-import` (dry-run preview + commit).
+- Follow-up (same session): added draft uniqueness constraints for count lines in `supabase/migrations/202612160002_p2_inventory_count_line_uniqueness_draft.sql` (DRAFT ONLY, NOT applied); improved cross-links in inventory pages; fixed mojibake in opening-balance/opening-stock-import Arabic UI copy.
+- Pending: apply P2 RLS + RPC drafts on Supabase dev, then real end-to-end test (including opening-stock import commit and count-line uniqueness after DB review); add count detail page; finalize ledger sign convention for negative adjustments; add stronger import mapping (SKU/barcode) and row-level warehouse support.

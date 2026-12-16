@@ -46,7 +46,7 @@
 
 ## 6) Post-apply smoke checks (after approval+apply)
 - [ ] `categories`, `products`, `product_variants`, `units`, `price_lists` exist
-- [ ] `warehouses`, `stock_items`, `stock_movements`, `product_batches` exist
+- [ ] `warehouses`, `stock_items`, `stock_movements`, `stock_batches` exist
 - [ ] `GET /api/v1/catalog/categories` returns 200 (or empty data) with valid JWT
 - [ ] `GET /api/v1/inventory/warehouses` returns 200 (or empty data) with valid JWT
 - [ ] No cross-tenant leakage (RLS quick check)
