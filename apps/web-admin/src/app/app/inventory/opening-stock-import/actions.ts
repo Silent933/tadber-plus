@@ -1,4 +1,4 @@
-"use server";
+﻿"use server";
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -41,7 +41,7 @@ function parseCsv(text: string): { headers: string[]; rows: Record<string, strin
   if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
   const clean = rows.filter(r => r.some(c => String(c ?? '').trim() !== ''));
   if (!clean.length) return { headers: [], rows: [] };
-  const headers = clean[0].map((h) => String(h || '').trim().replace(/^﻿/, ''));
+  const headers = clean[0].map((h) => String(h || '').trim().replace(/^\uFEFF/, ''));
   const data = clean.slice(1).map((r) => { const out: Record<string, string> = {}; headers.forEach((h, i) => { out[h] = String(r[i] ?? '').trim(); }); return out; });
   return { headers, rows: data };
 }
@@ -50,7 +50,7 @@ function isUuid(v: string) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[
 
 function buildDryRun(fileName: string | null, csvText: string): DryRunResult | { error: string } {
   const parsed = parseCsv(csvText);
-  if (!parsed.headers.length) return { error: 'ملف CSV فارغ أو تعذر قراءته.' };
+  if (!parsed.headers.length) return { error: 'ملف CSV فارغ أو بدون صفوف.' };
   const required = ['variant_id', 'qty'];
   const missing = required.filter((h) => !parsed.headers.includes(h));
   if (missing.length) return { error: `أعمدة مطلوبة مفقودة: ${missing.join(', ')}` };
@@ -64,10 +64,10 @@ function buildDryRun(fileName: string | null, csvText: string): DryRunResult | {
     const unit_cost = unitCostRaw === '' ? null : Number(unitCostRaw);
     const batch_id = String(r.batch_id ?? '').trim() || null;
     const note = String(r.note ?? '').trim() || null;
-    if (!isUuid(variant_id)) errors.push({ row: rowNum, field: 'variant_id', message: 'variant_id يجب أن يكون UUID' });
-    if (!Number.isFinite(qty) || qty <= 0) errors.push({ row: rowNum, field: 'qty', message: 'qty يجب أن تكون > 0' });
-    if (unit_cost !== null && (!Number.isFinite(unit_cost) || unit_cost < 0)) errors.push({ row: rowNum, field: 'unit_cost', message: 'unit_cost يجب أن تكون >= 0' });
-    if (batch_id && !isUuid(batch_id)) errors.push({ row: rowNum, field: 'batch_id', message: 'batch_id يجب أن يكون UUID' });
+    if (!isUuid(variant_id)) errors.push({ row: rowNum, field: 'variant_id', message: 'variant_id يجب أن يكون UUID صالحًا' });
+    if (!Number.isFinite(qty) || qty <= 0) errors.push({ row: rowNum, field: 'qty', message: 'qty يجب أن تكون رقمًا أكبر من 0' });
+    if (unit_cost !== null && (!Number.isFinite(unit_cost) || unit_cost < 0)) errors.push({ row: rowNum, field: 'unit_cost', message: 'unit_cost يجب أن تكون رقمًا >= 0' });
+    if (batch_id && !isUuid(batch_id)) errors.push({ row: rowNum, field: 'batch_id', message: 'batch_id يجب أن يكون UUID صالحًا' });
     rows.push({ row: rowNum, variant_id, qty, unit_cost, batch_id, note });
   });
   const badRows = new Set(errors.map(e => e.row)).size;
@@ -96,11 +96,11 @@ export async function commitOpeningStockImportAction(_prev: ActionState, formDat
   const idempotencyKey = t(formData.get('idempotency_key'));
   if (!warehouseId) return { error: 'المستودع مفقود.' };
   if (!idempotencyKey) return { error: 'مفتاح idempotency مفقود.' };
-  if (!csvText) return { error: 'نفّذ Dry Run أولاً (لم يصل محتوى CSV إلى الخادم).' };
+  if (!csvText) return { error: 'نفّذ Dry Run أولاً (أو لم يتم تمرير CSV للحفظ).' };
   const dryRun = buildDryRun(null, csvText);
   if ('error' in dryRun) return { error: dryRun.error, csvText, warehouseId };
   if (dryRun.error_count > 0) return { error: 'لا يمكن الاستيراد قبل إصلاح أخطاء CSV.', dryRun, csvText, warehouseId };
-  if (!dryRun.rows.length) return { error: 'لا توجد صفوف للاستيراد.', dryRun, csvText, warehouseId };
+  if (!dryRun.rows.length) return { error: 'لا توجد صفوف قابلة للاستيراد.', dryRun, csvText, warehouseId };
 
   const supabase = createClient();
   const { data, error } = await supabase.rpc('inventory_import_opening_stock_commit', {
@@ -114,7 +114,7 @@ export async function commitOpeningStockImportAction(_prev: ActionState, formDat
   if (error) return { error: error.message, dryRun, csvText, warehouseId };
   const result = (data ?? {}) as any;
   if (result?.status === 'duplicate') {
-    return { success: 'تم تنفيذ هذا الاستيراد مسبقًا (idempotent).', details: `rows=${dryRun.rows.length}`, dryRun, csvText, warehouseId };
+    return { success: 'تم استيراد الرصيد الافتتاحي سابقًا (idempotent).', details: `rows=${dryRun.rows.length}`, dryRun, csvText, warehouseId };
   }
 
   await writeAuditLog({
@@ -129,5 +129,5 @@ export async function commitOpeningStockImportAction(_prev: ActionState, formDat
   revalidatePath('/app/inventory/opening-stock-import');
   revalidatePath('/app/inventory/stock-items');
   revalidatePath('/app/inventory/movements');
-  return { success: 'تم استيراد أرصدة الافتتاح بنجاح.', details: `rows=${result?.imported_rows ?? dryRun.rows.length}`, warehouseId };
+  return { success: 'تم استيراد الرصيد الافتتاحي بنجاح.', details: `rows=${result?.imported_rows ?? dryRun.rows.length}`, warehouseId };
 }

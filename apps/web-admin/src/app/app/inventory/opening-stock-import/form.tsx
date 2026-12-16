@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { useFormState, useFormStatus } from "react-dom";
 import type { ActionState } from "./actions";
 import { dryRunOpeningStockImportAction, commitOpeningStockImportAction } from "./actions";
@@ -28,7 +28,7 @@ export function OpeningStockImportForm({ warehouses, idempotencyKey }: { warehou
             <input type="file" name="file" accept=".csv,text/csv" style={input} required />
           </label>
         </div>
-        <p style={hint}>الأعمدة المطلوبة: <code>variant_id,qty</code> — الاختيارية: <code>unit_cost,batch_id,note</code></p>
+        <p style={hint}>الأعمدة المطلوبة: <code>variant_id,qty</code> — اختيارية: <code>unit_cost,batch_id,note</code></p>
         {dryState.error ? <p style={err}>{dryState.error}</p> : null}
         {dryState.success ? <p style={ok}>{dryState.success}</p> : null}
         <Btn label="فحص الملف (Dry Run)" />
@@ -43,7 +43,7 @@ export function OpeningStockImportForm({ warehouses, idempotencyKey }: { warehou
           <p style={{margin:0, color:'#444'}}>الملف: <strong>{dryRun.file_name ?? 'CSV'}</strong> • الصفوف: {dryRun.total_rows} • الصالحة: {dryRun.valid_rows} • الأخطاء: {dryRun.error_count}</p>
           {commitState.error ? <p style={err}>{commitState.error}</p> : null}
           {commitState.success ? <p style={ok}>{commitState.success}{commitState.details ? ` (${commitState.details})` : ''}</p> : null}
-          {dryRun.error_count > 0 ? <p style={err}>أصلح الأخطاء في ملف CSV قبل تنفيذ الاستيراد.</p> : <Btn label="تنفيذ الاستيراد" />}
+          {dryRun.error_count > 0 ? <p style={err}>أصلح أخطاء CSV قبل تنفيذ الاستيراد.</p> : <Btn label="تنفيذ الاستيراد" />}
         </form>
       ) : null}
 
