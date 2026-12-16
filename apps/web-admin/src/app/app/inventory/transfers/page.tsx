@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
-import { CreateTransferForm, CompleteTransferButton, CancelTransferButton } from "./forms";
+import { CreateTransferForm, SubmitTransferButton, CompleteTransferButton, CancelTransferButton } from "./forms";
 
 export default async function TransfersPage() {
   const ctx = await requireAuthedContext();
@@ -17,10 +17,10 @@ export default async function TransfersPage() {
     supabase.from("products").select("id,name_ar").eq("tenant_id", ctx.profile.tenant_id).limit(1000),
   ]);
 
-  const whMap = new Map((warehouses ?? []).map((w) => [w.id, `${w.name_ar}${w.code ? ` (${w.code})` : ""}`]));
-  const productMap = new Map((products ?? []).map((p) => [p.id, p.name_ar]));
-  const warehouseOptions = (warehouses ?? []).filter((w) => w.is_active).map((w) => ({ id: w.id, label: `${w.name_ar}${w.code ? ` (${w.code})` : ""}` }));
-  const variantOptions = (variants ?? []).map((v) => {
+  const whMap = new Map((warehouses ?? []).map((w: any) => [w.id, `${w.name_ar}${w.code ? ` (${w.code})` : ""}`]));
+  const productMap = new Map((products ?? []).map((p: any) => [p.id, p.name_ar]));
+  const warehouseOptions = (warehouses ?? []).filter((w: any) => w.is_active).map((w: any) => ({ id: w.id, label: `${w.name_ar}${w.code ? ` (${w.code})` : ""}` }));
+  const variantOptions = (variants ?? []).map((v: any) => {
     const pname = v.product_id ? productMap.get(v.product_id) : null;
     const base = pname ? `${pname}${v.name_ar ? ` - ${v.name_ar}` : ""}` : (v.name_ar || v.sku || v.id.slice(0, 8));
     return { id: v.id, label: `${base}${v.sku ? ` [${v.sku}]` : ""}` };
@@ -30,22 +30,22 @@ export default async function TransfersPage() {
     <main style={{ maxWidth: 1200, margin: "40px auto", padding: "0 20px" }}>
       <div style={{ marginBottom: 16, display: "flex", gap: 12, flexWrap: "wrap" }}>
         <Link href="/app" style={{ color: "#1f6f43" }}>← لوحة التحكم</Link>
-        <Link href="/app/inventory/stock-items" style={{ color: "#1f6f43" }}>أرصدة المخزون</Link>
+        <Link href="/app/inventory/stock-items" style={{ color: "#1f6f43" }}>أرصدة الأصناف</Link>
         <Link href="/app/inventory/movements" style={{ color: "#1f6f43" }}>حركات المخزون</Link>
-        <Link href="/app/inventory/opening-stock-import" style={{ color: "#1f6f43" }}>استيراد أرصدة CSV</Link>
+        <Link href="/app/inventory/opening-stock-import" style={{ color: "#1f6f43" }}>استيراد افتتاحي CSV</Link>
         <Link href="/app/inventory/counts" style={{ color: "#1f6f43" }}>الجرد</Link>
         <Link href="/app/inventory/damage-expiry" style={{ color: "#1f6f43" }}>تالف/منتهي</Link>
       </div>
-      <h1 style={{ marginBottom: 8 }}>التحويلات المخزنية</h1>
-      <p style={{ marginTop: 0, color: "#666" }}>MVP: إنشاء مسودة (سطر واحد) ثم إكمالها عبر RPC (تأكد من تطبيق migration قبل استخدام الإكمال).</p>
+      <h1 style={{ marginBottom: 8 }}>تحويلات المخزون</h1>
+      <p style={{ marginTop: 0, color: "#666" }}>MVP: إنشاء تحويل (مسودة) ثم تسليم/إكمال عبر RPC (الإكمال يتطلب تطبيق مسودات SQL على dev).</p>
 
-      {warehouseOptions.length >= 2 && variantOptions.length > 0 ? <div style={{ marginBottom: 16 }}><CreateTransferForm warehouses={warehouseOptions} variants={variantOptions} /></div> : <p style={{ color: "#b42318" }}>تحتاج مستودعين نشطين ومنتجًا واحدًا على الأقل.</p>}
+      {warehouseOptions.length >= 2 && variantOptions.length > 0 ? <div style={{ marginBottom: 16 }}><CreateTransferForm warehouses={warehouseOptions} variants={variantOptions} /></div> : <p style={{ color: "#b42318" }}>تحتاج مستودعين نشطين وصنفًا واحدًا على الأقل.</p>}
 
       <section style={card}>
         <h2 style={h2}>آخر التحويلات</h2>
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>التاريخ</th><th style={th}>من</th><th style={th}>إلى</th><th style={th}>الحالة</th><th style={th}>المرجع</th><th style={th}>إجراء</th></tr></thead>
+            <thead><tr><th style={th}>التاريخ</th><th style={th}>من</th><th style={th}>إلى</th><th style={th}>الحالة</th><th style={th}>مرجع</th><th style={th}>إجراء</th></tr></thead>
             <tbody>
               {(transfers ?? []).map((t: any) => (
                 <tr key={t.id}>
@@ -54,7 +54,17 @@ export default async function TransfersPage() {
                   <td style={td}>{whMap.get(t.to_warehouse_id) ?? t.to_warehouse_id}</td>
                   <td style={td}>{t.status}</td>
                   <td style={td}>{t.reference_no ?? "-"}</td>
-                  <td style={td}>{t.status === "completed" || t.status === "cancelled" ? <span style={{ color: "#666" }}>—</span> : <div style={{ display: "grid", gap: 6 }}><CompleteTransferButton transferId={t.id} idempotencyKey={randomUUID()} /><CancelTransferButton transferId={t.id} /></div>}</td>
+                  <td style={td}>
+                    {t.status === "completed" || t.status === "cancelled" ? (
+                      <span style={{ color: "#666" }}>—</span>
+                    ) : (
+                      <div style={{ display: "grid", gap: 6 }}>
+                        {t.status === "draft" ? <SubmitTransferButton transferId={t.id} /> : null}
+                        <CompleteTransferButton transferId={t.id} idempotencyKey={randomUUID()} />
+                        <CancelTransferButton transferId={t.id} />
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
               {!transfers?.length ? <tr><td style={td} colSpan={6}>لا توجد تحويلات بعد.</td></tr> : null}

@@ -1,28 +1,58 @@
 "use client";
 import { useFormState, useFormStatus } from "react-dom";
 import type { ActionState } from "./actions";
-import { createTransferAction, completeTransferAction, cancelTransferAction } from "./actions";
+import { createTransferAction, submitTransferAction, completeTransferAction, cancelTransferAction } from "./actions";
 
 const initial: ActionState = {};
 function Btn({ label }: { label: string }) { const { pending } = useFormStatus(); return <button disabled={pending} style={btn}>{pending ? "..." : label}</button>; }
 
-export function CreateTransferForm(props: { warehouses: Array<{id:string;label:string}>; variants: Array<{id:string;label:string}> }) {
+export function CreateTransferForm(props: { warehouses: Array<{ id: string; label: string }>; variants: Array<{ id: string; label: string }> }) {
   const [state, action] = useFormState(createTransferAction, initial);
   return (
     <form action={action} style={card}>
-      <h3 style={h3}>إنشاء مسودة تحويل (مسودة)</h3>
+      <h3 style={h3}>إنشاء تحويل (مسودة)</h3>
       <div style={grid2}>
-        <label style={label}>من مستودع<select name="from_warehouse_id" style={input} required defaultValue={props.warehouses[0]?.id ?? ""}>{props.warehouses.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}</select></label>
-        <label style={label}>إلى مستودع<select name="to_warehouse_id" style={input} required defaultValue={props.warehouses[1]?.id ?? props.warehouses[0]?.id ?? ""}>{props.warehouses.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}</select></label>
-        <label style={label}>المنتج<select name="variant_id" style={input} required defaultValue={props.variants[0]?.id ?? ""}>{props.variants.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
-        <label style={label}>الكمية (أساسية)<input name="qty" type="number" min="0.000001" step="0.000001" required style={input} /></label>
-        <label style={label}>رقم مرجعي<input name="reference_no" style={input} /></label>
-        <label style={label}>ملاحظات<input name="notes" style={input} /></label>
+        <label style={label}>من مستودع
+          <select name="from_warehouse_id" style={input} required defaultValue={props.warehouses[0]?.id ?? ""}>
+            {props.warehouses.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
+          </select>
+        </label>
+        <label style={label}>إلى مستودع
+          <select name="to_warehouse_id" style={input} required defaultValue={props.warehouses[1]?.id ?? props.warehouses[0]?.id ?? ""}>
+            {props.warehouses.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
+          </select>
+        </label>
+        <label style={label}>الصنف/المتغير
+          <select name="variant_id" style={input} required defaultValue={props.variants[0]?.id ?? ""}>
+            {props.variants.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+          </select>
+        </label>
+        <label style={label}>الكمية (بالوحدة الأساسية)
+          <input name="qty" type="number" min="0.000001" step="0.000001" required style={input} />
+        </label>
+        <label style={label}>رقم مرجعي
+          <input name="reference_no" style={input} />
+        </label>
+        <label style={label}>ملاحظات
+          <input name="notes" style={input} />
+        </label>
       </div>
       {state.error ? <p style={err}>{state.error}</p> : null}
       {state.success ? <p style={ok}>{state.success}{state.details ? ` (${state.details})` : ""}</p> : null}
-      <Btn label="إنشاء المسودة" />
-      <p style={hint}>MVP: يتم إنشاء سطر واحد فقط في المسودة (واجهة بسيطة حالياً). الإكمال والتنفيذ عبر زر الإكمال.</p>
+      <Btn label="إنشاء التحويل" />
+      <p style={hint}>MVP: سطر واحد لكل تحويل (يمكن تطويره لاحقًا إلى عدة أسطر). الإنشاء غير ذري حاليًا (header+line).</p>
+    </form>
+  );
+}
+
+export function SubmitTransferButton({ transferId }: { transferId: string }) {
+  const [state, action] = useFormState(submitTransferAction, initial);
+  return (
+    <form action={action} style={{ display: "grid", gap: 4 }}>
+      <input type="hidden" name="transfer_id" value={transferId} />
+      <button style={smallBtn}>تسليم (قيد النقل)</button>
+      {state.error ? <span style={err}>{state.error}</span> : null}
+      {state.success ? <span style={ok}>{state.success}</span> : null}
     </form>
   );
 }

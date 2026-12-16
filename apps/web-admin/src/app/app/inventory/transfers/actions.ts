@@ -19,12 +19,12 @@ export async function createTransferAction(_prev: ActionState, formData: FormDat
   const qty = n(formData.get("qty"));
   const referenceNo = t(formData.get("reference_no")) || null;
   const notes = t(formData.get("notes")) || null;
-  if (!fromWarehouseId || !toWarehouseId || !variantId) return { error: "المستودعات والمنتج مطلوبة." };
+  if (!fromWarehouseId || !toWarehouseId || !variantId) return { error: "المستودعات والصنف مطلوبة." };
   if (fromWarehouseId === toWarehouseId) return { error: "لا يمكن التحويل إلى نفس المستودع." };
   if (!Number.isFinite(qty) || qty <= 0) return { error: "الكمية يجب أن تكون أكبر من 0." };
 
   const supabase = createClient();
-  // Create header then line (simple MVP; non-atomic but low-risk for draft usage)
+  // MVP: create header then line (non-atomic). TODO: move to RPC for atomicity.
   const { data: transfer, error: tErr } = await supabase
     .from("stock_transfers")
     .insert({ tenant_id: ctx.profile.tenant_id, from_warehouse_id: fromWarehouseId, to_warehouse_id: toWarehouseId, reference_no: referenceNo, notes, status: "draft" })
@@ -35,7 +35,7 @@ export async function createTransferAction(_prev: ActionState, formData: FormDat
   const { error: lErr } = await supabase
     .from("stock_transfer_lines")
     .insert({ tenant_id: ctx.profile.tenant_id, transfer_id: transfer.id, variant_id: variantId, qty, qty_in_base: qty });
-  if (lErr) return { error: `تم إنشاء التحويل لكن تعذر إنشاء السطر: ${lErr.message}` };
+  if (lErr) return { error: `تم إنشاء التحويل لكن فشل حفظ السطر: ${lErr.message}` };
 
   await writeAuditLog({
     tenantId: ctx.profile.tenant_id,
@@ -47,7 +47,46 @@ export async function createTransferAction(_prev: ActionState, formData: FormDat
   });
 
   revalidatePath("/app/inventory/transfers");
-  return { success: "تم إنشاء مسودة التحويل (مسودة).", details: `transfer=${transfer.id}` };
+  return { success: "تم إنشاء مسودة التحويل.", details: `transfer=${transfer.id}` };
+}
+
+export async function submitTransferAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const ctx = await requireAuthedContext();
+  if (!canManageSettings(ctx)) return { error: "غير مصرح." };
+  const transferId = t(formData.get("transfer_id"));
+  if (!transferId) return { error: "معرف التحويل مفقود." };
+
+  const supabase = createClient();
+  const { data: before } = await supabase
+    .from("stock_transfers")
+    .select("id,status,reference_no,notes")
+    .eq("tenant_id", ctx.profile.tenant_id)
+    .eq("id", transferId)
+    .maybeSingle();
+  if (!before) return { error: "التحويل غير موجود." };
+  if (before.status === "completed" || before.status === "cancelled") return { error: "لا يمكن تسليم تحويل مكتمل أو ملغي." };
+  if (before.status === "in_transit") return { success: "التحويل مُسلّم بالفعل." };
+
+  const { data, error } = await supabase
+    .from("stock_transfers")
+    .update({ status: "in_transit" })
+    .eq("tenant_id", ctx.profile.tenant_id)
+    .eq("id", transferId)
+    .select("id,status,reference_no,notes")
+    .single();
+  if (error) return { error: error.message };
+
+  await writeAuditLog({
+    tenantId: ctx.profile.tenant_id,
+    actorUserId: ctx.profile.id,
+    action: "inventory.transfer.submit",
+    entityType: "stock_transfer",
+    entityId: transferId,
+    before,
+    after: data,
+  });
+  revalidatePath("/app/inventory/transfers");
+  return { success: "تم تسليم التحويل (قيد النقل)." };
 }
 
 export async function completeTransferAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -56,17 +95,17 @@ export async function completeTransferAction(_prev: ActionState, formData: FormD
   const transferId = t(formData.get("transfer_id"));
   const idempotencyKey = t(formData.get("idempotency_key"));
   const note = t(formData.get("notes")) || null;
-  if (!transferId) return { error: "معرّف التحويل مفقود." };
+  if (!transferId) return { error: "معرف التحويل مفقود." };
   if (!idempotencyKey) return { error: "مفتاح idempotency مفقود." };
 
   const supabase = createClient();
   const { data, error } = await supabase.rpc("inventory_complete_transfer", {
-    p: { tenant_id: ctx.profile.tenant_id, transfer_id: transferId, notes: note, idempotency_key: idempotencyKey }
+    p: { tenant_id: ctx.profile.tenant_id, transfer_id: transferId, notes: note, idempotency_key: idempotencyKey },
   });
   if (error) return { error: error.message };
   const result = (data ?? {}) as any;
-  if (result?.status === 'duplicate') {
-    return { success: "العملية تمت معالجتها مسبقًا (idempotent).", details: `transfer=${transferId}` };
+  if (result?.status === "duplicate") {
+    return { success: "تم إكمال التحويل سابقًا (idempotent).", details: `transfer=${transferId}` };
   }
 
   await writeAuditLog({
@@ -88,7 +127,7 @@ export async function cancelTransferAction(_prev: ActionState, formData: FormDat
   if (!canManageSettings(ctx)) return { error: "غير مصرح." };
   const transferId = t(formData.get("transfer_id"));
   const reason = t(formData.get("reason")) || null;
-  if (!transferId) return { error: "معرّف التحويل مفقود." };
+  if (!transferId) return { error: "معرف التحويل مفقود." };
 
   const supabase = createClient();
   const { data: before } = await supabase
@@ -99,7 +138,7 @@ export async function cancelTransferAction(_prev: ActionState, formData: FormDat
     .maybeSingle();
   if (!before) return { error: "التحويل غير موجود." };
   if (before.status === "completed") return { error: "لا يمكن إلغاء تحويل مكتمل." };
-  if (before.status === "cancelled") return { success: "التحويل ملغى بالفعل." };
+  if (before.status === "cancelled") return { success: "التحويل ملغي بالفعل." };
 
   const { data, error } = await supabase
     .from("stock_transfers")
