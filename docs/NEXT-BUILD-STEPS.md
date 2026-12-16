@@ -106,3 +106,9 @@
   - `npm run build:web` OK
 - Pending (needs DB apply/credentials): apply supabase/migrations/202612090001_p2_catalog_inventory_rls_draft.sql on dev, then run real CRUD smoke with authenticated tenant user.
 - Next coding slice: inventory transactional RPCs (opening balance / adjustment / transfer / count) + API endpoints + UI.
+
+### Step 9.2 -- P2 MVP pushed to GitHub (Vercel-linked)
+- Pushed local P2 MVP code/docs to 	adberplus/main (commit 4d444d5, repo Silent933/tadber-plus.git).
+- Vercel target project responds (/ and /app HTTP 200 after 60s wait).
+- Pending before real end-to-end P2 verification: apply P2 SQL drafts on Supabase dev in order (RLS -> RPCs -> count-line uniqueness) after explicit approval + backup confirmation.
+- Pending after DB apply: authenticated smoke (catalog CRUD, opening balance, adjustment, transfer complete, count approve, damage/expiry, opening-stock import commit) + P1-E functional verification.

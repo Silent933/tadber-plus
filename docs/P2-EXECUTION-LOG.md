@@ -84,3 +84,14 @@
 - Also added (same local session): opening-stock CSV import MVP (`POST /api/v1/inventory/import/opening-stock/dry-run` + commit endpoint wired to draft RPC `inventory_import_opening_stock_commit`) and Web Admin page `/app/inventory/opening-stock-import` (dry-run preview + commit).
 - Follow-up (same session): added draft uniqueness constraints for count lines in `supabase/migrations/202612160002_p2_inventory_count_line_uniqueness_draft.sql` (DRAFT ONLY, NOT applied); improved cross-links in inventory pages; fixed mojibake in opening-balance/opening-stock-import Arabic UI copy.
 - Pending: apply P2 RLS + RPC drafts on Supabase dev, then real end-to-end test (including opening-stock import commit and count-line uniqueness after DB review); add count detail page; finalize ledger sign convention for negative adjustments; add stronger import mapping (SKU/barcode) and row-level warehouse support.
+
+
+### Slice 7 (2026-12-17 02:33, local) - GitHub push + Vercel check
+- Committed and pushed P2 MVP code/docs to Vercel-linked repo: 	adberplus/main (Silent933/tadber-plus.git) commit 4d444d5 (eat(p2): add catalog and inventory MVP flows).
+- Local verification before push: 
+pm run check:core PASS, 
+ode --experimental-strip-types services/core/src/smoke.ts PASS, 
+pm run lint:web PASS, 
+pm run build:web PASS.
+- Post-push verification: waited 60s; https://tadber-plus.vercel.app/ and https://tadber-plus.vercel.app/app returned HTTP 200.
+- Pending (blocked): apply P2 SQL drafts on Supabase dev (RLS -> RPCs -> count-line uniqueness) after explicit approval + backup confirmation; run authenticated end-to-end smoke (catalog CRUD, opening balance, adjustment, transfer complete, count approve, damage/expiry, opening-stock import commit); complete P1-E functional verification.
