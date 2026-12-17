@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { useFormState, useFormStatus } from "react-dom";
 import type { ActionState } from "./actions";
 import { dryRunOpeningStockImportAction, commitOpeningStockImportAction } from "./actions";
@@ -27,7 +27,7 @@ export function OpeningStockImportForm({ warehouses, idempotencyKey }: { warehou
             <input type="file" name="file" accept=".csv,text/csv" style={input} required />
           </label>
         </div>
-        <p style={hint}>الأعمدة المطلوبة: <code>qty</code> + أحد الأعمدة (<code>variant_id</code> أو <code>sku</code> أو <code>barcode</code>). اختيارية: <code>unit_cost,batch_id,note</code></p>
+        <p style={hint}>الأعمدة المطلوبة: <code>qty</code> + أحد المعرفات (<code>variant_id</code> أو <code>sku</code> أو <code>barcode</code>). اختيارية: <code>unit_cost,batch_id,note</code></p>
         {dryState.error ? <p style={err}>{dryState.error}</p> : null}
         {dryState.success ? <p style={ok}>{dryState.success}</p> : null}
         <Btn label="فحص الملف (Dry Run)" />
