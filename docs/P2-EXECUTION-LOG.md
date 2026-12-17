@@ -95,3 +95,23 @@ pm run lint:web PASS,
 pm run build:web PASS.
 - Post-push verification: waited 60s; https://tadber-plus.vercel.app/ and https://tadber-plus.vercel.app/app returned HTTP 200.
 - Pending (blocked): apply P2 SQL drafts on Supabase dev (RLS -> RPCs -> count-line uniqueness) after explicit approval + backup confirmation; run authenticated end-to-end smoke (catalog CRUD, opening balance, adjustment, transfer complete, count approve, damage/expiry, opening-stock import commit); complete P1-E functional verification.
+
+### Slice 8 (2026-12-17, local) - Counts UI Arabic fix + transfer create atomic (RPC draft)
+- Web Admin:
+  - Fixed mojibake Arabic strings in inventory counts UI: `apps/web-admin/src/app/app/inventory/counts/{actions.ts,forms.tsx,page.tsx}`.
+  - Reworked transfer create action to use atomic RPC draft `inventory_create_transfer` (instead of non-atomic header+lines inserts): `apps/web-admin/src/app/app/inventory/transfers/actions.ts`.
+  - Opening-stock import actions scanned/verified (no U+FFFD/mojibake patterns found in inventory UI TS/TSX).
+- Core API:
+  - Switched `POST /api/v1/inventory/transfers` to call `inventory_create_transfer` RPC (atomic header+lines). Removed unused `createTransferLines` call from route.
+  - Repo: added `createTransfer` RPC wrapper (`inventory_create_transfer`) and kept legacy `createTransferLines` helper.
+- Supabase (DRAFT migration only, NOT applied):
+  - Added `public.inventory_create_transfer(p jsonb)` to `supabase/migrations/202612160001_p2_inventory_rpcs_draft.sql` (creates transfer header + lines in one transaction; validates status/warehouses/line qty).
+  - Added GRANT EXECUTE for `inventory_create_transfer`.
+  - Clarified adjustment ledger convention comment in draft RPC (qty/qty_in_base abs, direction via `reference_type`, `stock_items` is signed source of truth).
+- Verification (local): `npm run check:core` PASS (63 routes), `npm run lint:web` PASS, `npm run build:web` PASS.
+- Git: committed locally `c49f40f` (counts Arabic fix, pushed to `tadberplus/main`) and `f1191bc` (transfer atomic RPC draft + wiring, local only / not pushed in this step).
+- Pending / blockers:
+  - Apply P2 SQL drafts on Supabase dev in order (RLS -> RPCs incl. `inventory_create_transfer` -> count-line uniqueness) after backup/restore confirmation. No Supabase CLI/DB credentials found in workspace.
+  - Run authenticated end-to-end smoke on dev after apply.
+  - Opening-stock import still lacks row-level `warehouse_id`/stronger mapping UI; transfer create now atomic in draft but needs DB apply + real test.
+
