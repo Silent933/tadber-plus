@@ -594,7 +594,7 @@ export function registerInventoryRoutes(add: AddRoute) {
     if (!parsed.headers.length) { json(res, 400, { error: { code:"VALIDATION_ERROR", message:"CSV header row is required", trace_id: rc.requestId } }); return; }
     const required = ["variant_id","qty"];
     const missing = required.filter((h) => !parsed.headers.includes(h));
-    if (missing.length) { json(res, 400, { error: { code:"VALIDATION_ERROR", message:`Missing required CSV columns: ${missing.join(", ")}`, details:{ required, found: parsed.headers }, trace_id: rc.requestId } }); return; }
+    if (missing.length) { json(res, 400, { error: { code:"VALIDATION_ERROR", message:`Missing required CSV columns: ${missing.join(", ")}. (Web-admin supports sku/barcode mapping; API dry-run currently requires resolved variant_id.)`, details:{ required, found: parsed.headers }, trace_id: rc.requestId } }); return; }
     const rows: any[] = [];
     const errors: any[] = [];
     parsed.rows.forEach((r, idx) => {
@@ -629,6 +629,14 @@ export function registerInventoryRoutes(add: AddRoute) {
       const qty = Number(r?.qty);
       if (!Number.isFinite(qty) || qty <= 0) { json(res, 400, { error: { code:"VALIDATION_ERROR", message:`rows[${i}].qty must be > 0`, trace_id: rc.requestId } }); return; }
       if (r?.batch_id && !UUID_RE.test(String(r.batch_id))) return badUuid(res, rc.requestId, `rows[${i}].batch_id`);
+      if (r?.warehouse_id !== undefined && r?.warehouse_id !== null && String(r.warehouse_id).trim() !== "") {
+        const rowWh = String(r.warehouse_id).trim();
+        if (!UUID_RE.test(rowWh)) return badUuid(res, rc.requestId, `rows[${i}].warehouse_id`);
+        if (rowWh !== warehouseId) {
+          json(res, 400, { error: { code:"VALIDATION_ERROR", message:`rows[${i}].warehouse_id must match request warehouse_id (multi-warehouse import not supported in this MVP commit)`, trace_id: rc.requestId } });
+          return;
+        }
+      }
       if (r?.unit_cost !== undefined && r?.unit_cost !== null && r?.unit_cost !== "" && (!Number.isFinite(Number(r.unit_cost)) || Number(r.unit_cost) < 0)) { json(res, 400, { error: { code:"VALIDATION_ERROR", message:`rows[${i}].unit_cost must be >= 0`, trace_id: rc.requestId } }); return; }
     }
     const idempotencyKey = (req.headers["idempotency-key"] as string | undefined)?.trim() || "";
