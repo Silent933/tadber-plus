@@ -41,5 +41,6 @@
 - Disable RLS / drop policies/functions only after explicit approval.
 
 ## Notes
+- 2026-12-17 partial verification (SQL Editor, dev): one active bootstrapped owner user exists; simulating its JWT subject returns `is_tenant_member=true` and `can_manage_tenant_settings=true`, while a random subject returns false for both. UI onboarding/settings CRUD steps above remain manually unverified.
 - This draft enforces tenant isolation + basic settings-manager role gate (`Owner/Admin/Manager`).
 - Fine-grained RBAC from `docs/PERMISSIONS-MATRIX.md` is still partially enforced in app code and needs follow-up.

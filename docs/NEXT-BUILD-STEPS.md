@@ -117,4 +117,5 @@
 - Core API: opening-stock CSV dry-run documents web-admin `sku`/`barcode` mapping while API commit still requires resolved `variant_id`; optional row `warehouse_id` validated as UUID; commit rejects row warehouse mismatches.
 - RPC draft: `inventory_import_opening_stock_commit` honors validated row warehouse consistently; `inventory_create_transfer` verifies each line variant belongs to tenant.
 - Local verification: `npm run check:core` PASS (63 routes), `npm run lint:web` PASS, `node --check` on modified route PASS, `npm run build:web` PASS.
-- Still blocked: Supabase dev dashboard sign-in is required to apply drafts; no logged-in session and no CLI/credentials in workspace. Backup/restore confirmation also required before SQL apply.
+- Updated 2026-12-17: Supabase dev drafts were applied and verified via SQL Editor; see `docs/P2-EXECUTION-LOG.md` Slice 10. Added `supabase/migrations/202612170001_p2_missing_tables_draft.sql` and fixed a `as $` typo in the RPC draft before apply.
+- Still pending: Core API/HTTP authenticated smoke with local env JWT, and manual P1-E onboarding UI verification.

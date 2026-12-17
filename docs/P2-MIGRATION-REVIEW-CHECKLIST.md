@@ -2,6 +2,7 @@
 
 > Status: **DRAFT checklist**. No DB migration/RLS/seed execution without explicit user approval.
 > Target draft: `docs/P2-MIGRATION-DRAFT.sql`
+> Update 2026-12-17: the P2 drafts were applied on the approved dev project `xamxvqrvcnuhayhfrvjq` via Supabase SQL Editor after explicit approval. See `docs/P2-EXECUTION-LOG.md` Slice 10 for the applied order and verification results.
 
 ## 1) Scope confirmation (before any apply)
 - [ ] Confirm target Supabase project (dev): `xamxvqrvcnuhayhfrvjq`

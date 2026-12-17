@@ -124,3 +124,22 @@ pm run build:web PASS.
 - Local verification: `npm run check:core` PASS (63 routes), `npm run lint:web` PASS, `node --check` on modified routes PASS.
 - Pending: apply updated RPC draft on dev after backup confirmation; authenticated CSV mismatch/replay smoke.
 
+### Slice 10 (2026-12-17, DEV DB APPLY + VERIFIED) - P2 drafts applied on Supabase dev
+- Target: approved dev project `xamxvqrvcnuhayhfrvjq` (dashboard labels the branch `main Production`). User explicitly accepted fresh-dev risk and did not require a backup because no important data exists yet.
+- Applied through Supabase SQL Editor in this order:
+  1. `supabase/migrations/202612170001_p2_missing_tables_draft.sql` (new additive draft: `product_cost_history`, `scale_barcode_rules`; created with RLS enabled).
+  2. `supabase/migrations/202612090001_p2_catalog_inventory_rls_draft.sql` (first attempt failed because the two tables above were missing; transaction rolled back, no partial state).
+  3. `supabase/migrations/202612160001_p2_inventory_rpcs_draft.sql` (first attempt failed on `as $` typo in `inventory_create_transfer`; fixed to `as $$`, re-applied successfully).
+  4. `supabase/migrations/202612160002_p2_inventory_count_line_uniqueness_draft.sql` (duplicate pre-check returned 0).
+- DB verification (SQL Editor, read-only):
+  - All 21 P2 tables have RLS enabled; each has 2 policies (select member + write manager).
+  - All 7 P2 inventory RPCs exist; both `uq_inventory_count_lines_*` unique indexes exist.
+  - Simulated authenticated role with a real owner JWT subject: `is_tenant_member=true`, `can_manage_tenant_settings=true`; a random subject returned false for both.
+- RPC functional smoke (executed as one transaction, rolled back afterwards; no test rows left):
+  - opening balance OK, replay = duplicate; adjustment +5 OK, adjustment -3 OK.
+  - transfer create OK, complete OK, complete replay = duplicate.
+  - count approve OK; damage/expiry OK; opening-stock import OK, replay = duplicate.
+  - Final on-hand: wh1 = 6, wh2 = 6; post-rollback smoke rows = 0.
+- Residual gap: Core API/HTTP end-to-end smoke still needs a JWT/anon key in the local environment; RLS behavior was verified via SQL role simulation instead. P1-E UI onboarding flow remains a manual checklist item.
+- Files changed: `supabase/migrations/202612160001_p2_inventory_rpcs_draft.sql` (dollar-quote fix), `supabase/migrations/202612170001_p2_missing_tables_draft.sql` (new), this log.
+

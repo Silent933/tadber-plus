@@ -722,7 +722,7 @@ returns jsonb
 language plpgsql
 security invoker
 set search_path = public
-as $
+as $$
 declare
   v_tenant_id uuid := (p->>'tenant_id')::uuid;
   v_from_warehouse_id uuid := (p->>'from_warehouse_id')::uuid;
@@ -806,7 +806,7 @@ begin
     'lines', v_lines_out
   );
 end;
-$;
+$$;
 
 grant execute on function public.inventory_post_opening_balance(jsonb) to authenticated;
 grant execute on function public.inventory_post_adjustment(jsonb) to authenticated;
