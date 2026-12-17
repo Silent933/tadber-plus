@@ -13,6 +13,7 @@ export type DryRunRow = {
   batch_id: string | null;
   note: string | null;
   source_ref?: string | null;
+  warehouse_id?: string | null;
 };
 export type DryRunResult = {
   file_name: string | null;
@@ -107,6 +108,7 @@ async function resolveVariantIds(
 async function buildDryRun(
   supabase: ReturnType<typeof createClient>,
   tenantId: string,
+  warehouseId: string,
   fileName: string | null,
   csvText: string
 ): Promise<DryRunResult | { error: string }> {
@@ -125,6 +127,7 @@ async function buildDryRun(
     variant_id_raw: String(r.variant_id || "").trim(),
     sku: String(r.sku || "").trim(),
     barcode: String(r.barcode || "").trim(),
+    warehouse_id: String(r.warehouse_id ?? "").trim() || null,
     qty: Number(String(r.qty || "").trim()),
     unitCostRaw: String(r.unit_cost ?? "").trim(),
     batch_id: String(r.batch_id ?? "").trim() || null,
@@ -145,6 +148,12 @@ async function buildDryRun(
     const unit_cost = r.unitCostRaw === "" ? null : Number(r.unitCostRaw);
     let variant_id = r.variant_id_raw;
     let source_ref: string | null = null;
+
+    if (r.warehouse_id && !isUuid(r.warehouse_id)) {
+      errors.push({ row: r.row, field: "warehouse_id", message: "warehouse_id ليس UUID صالحًا" });
+    } else if (r.warehouse_id && r.warehouse_id !== warehouseId) {
+      errors.push({ row: r.row, field: "warehouse_id", message: "warehouse_id في الصف لا يطابق المستودع المختار (الاستيراد الحالي يدعم مستودعًا واحدًا لكل عملية)." });
+    }
 
     if (variant_id) {
       source_ref = `variant_id:${variant_id}`;
@@ -169,7 +178,7 @@ async function buildDryRun(
     if (unit_cost !== null && (!Number.isFinite(unit_cost) || unit_cost < 0)) errors.push({ row: r.row, field: "unit_cost", message: "unit_cost يجب أن يكون رقمًا >= 0" });
     if (r.batch_id && !isUuid(r.batch_id)) errors.push({ row: r.row, field: "batch_id", message: "batch_id ليس UUID صالحًا" });
 
-    rows.push({ row: r.row, variant_id, qty: r.qty, unit_cost, batch_id: r.batch_id, note: r.note, source_ref });
+    rows.push({ row: r.row, variant_id, qty: r.qty, unit_cost, batch_id: r.batch_id, note: r.note, source_ref, warehouse_id: r.warehouse_id });
   }
 
   const badRows = new Set(errors.map(e => e.row)).size;
@@ -187,7 +196,7 @@ export async function dryRunOpeningStockImportAction(_prev: ActionState, formDat
   if (!csvText.trim()) return { error: "الملف فارغ." };
 
   const supabase = createClient();
-  const dryRun = await buildDryRun(supabase, ctx.profile.tenant_id, file.name, csvText);
+  const dryRun = await buildDryRun(supabase, ctx.profile.tenant_id, warehouseId, file.name, csvText);
   if ("error" in dryRun) return { error: dryRun.error, warehouseId, csvText };
   return { success: `تم فحص الملف. الصفوف: ${dryRun.total_rows}، الصالحة: ${dryRun.valid_rows}، الأخطاء: ${dryRun.error_count}`, dryRun, csvText, warehouseId };
 }
@@ -203,7 +212,7 @@ export async function commitOpeningStockImportAction(_prev: ActionState, formDat
   if (!csvText) return { error: "نفّذ Dry Run أولاً (أو أعد رفع ملف CSV صالح)." };
 
   const supabase = createClient();
-  const dryRun = await buildDryRun(supabase, ctx.profile.tenant_id, null, csvText);
+  const dryRun = await buildDryRun(supabase, ctx.profile.tenant_id, warehouseId, null, csvText);
   if ("error" in dryRun) return { error: dryRun.error, csvText, warehouseId };
   if (dryRun.error_count > 0) return { error: "لا يمكن الاستيراد قبل إصلاح أخطاء CSV.", dryRun, csvText, warehouseId };
   if (!dryRun.rows.length) return { error: "لا توجد صفوف صالحة للاستيراد.", dryRun, csvText, warehouseId };

@@ -29,7 +29,7 @@ export default async function OpeningStockImportPage() {
       </div>
       <h1 style={{ marginBottom: 8 }}>استيراد رصيد افتتاحي (CSV)</h1>
       <p style={{ marginTop: 0, color: "#666" }}>
-        MVP+: فحص الملف (Dry Run) ثم تنفيذ الاستيراد عبر RPC. مطلوب <code>qty</code> وأحد المعرفات (<code>variant_id</code> أو <code>sku</code> أو <code>barcode</code>). اختياري: <code>unit_cost,batch_id,note</code>. المستودع يُختار مرة واحدة من النموذج.
+        MVP+: فحص الملف (Dry Run) ثم تنفيذ الاستيراد عبر RPC. مطلوب <code>qty</code> وأحد المعرفات (<code>variant_id</code> أو <code>sku</code> أو <code>barcode</code>). اختياري: <code>unit_cost,batch_id,note,warehouse_id</code>. المستودع يُختار مرة واحدة من النموذج؛ وإذا وُجد <code>warehouse_id</code> في CSV يجب أن يطابق نفس المستودع.
       </p>
       {warehouseOptions.length ? <OpeningStockImportForm warehouses={warehouseOptions} idempotencyKey={randomUUID()} /> : <p style={{ color: "#b42318" }}>أنشئ مستودعًا أولاً.</p>}
     </main>
