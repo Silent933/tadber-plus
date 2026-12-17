@@ -112,3 +112,9 @@
 - Vercel target project responds (/ and /app HTTP 200 after 60s wait).
 - Pending before real end-to-end P2 verification: apply P2 SQL drafts on Supabase dev in order (RLS -> RPCs -> count-line uniqueness) after explicit approval + backup confirmation.
 - Pending after DB apply: authenticated smoke (catalog CRUD, opening balance, adjustment, transfer complete, count approve, damage/expiry, opening-stock import commit) + P1-E functional verification.
+
+### Step 9.3 -- P2 import/transfer validation hardening (local code done, draft SQL)
+- Core API: opening-stock CSV dry-run documents web-admin `sku`/`barcode` mapping while API commit still requires resolved `variant_id`; optional row `warehouse_id` validated as UUID; commit rejects row warehouse mismatches.
+- RPC draft: `inventory_import_opening_stock_commit` honors validated row warehouse consistently; `inventory_create_transfer` verifies each line variant belongs to tenant.
+- Local verification: `npm run check:core` PASS (63 routes), `npm run lint:web` PASS, `node --check` on modified route PASS, `npm run build:web` PASS.
+- Still blocked: Supabase dev dashboard sign-in is required to apply drafts; no logged-in session and no CLI/credentials in workspace. Backup/restore confirmation also required before SQL apply.
