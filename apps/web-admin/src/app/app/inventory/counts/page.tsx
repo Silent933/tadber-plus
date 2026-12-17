@@ -36,7 +36,7 @@ export default async function InventoryCountsPage() {
         <Link href="/app/inventory/damage-expiry" style={{ color: "#1f6f43" }}>تالف/منتهي</Link>
       </div>
       <h1 style={{ marginBottom: 8 }}>جرد المخزون</h1>
-      <p style={{ marginTop: 0, color: '#666' }}>MVP: إنشاء جرد، إدخال السطور، تسليم، ثم اعتماد (RPC draft) لتوليد فروقات المخزون.</p>
+      <p style={{ marginTop: 0, color: '#666' }}>MVP: إنشاء جرد، إضافة سطور، تسليم، ثم اعتماد (RPC draft) لإنشاء فروقات المخزون.</p>
 
       {warehouseOptions.length ? <div style={{ marginBottom: 16 }}><CreateCountForm warehouses={warehouseOptions} /></div> : <p style={{ color: '#b42318' }}>أنشئ مستودعًا أولاً.</p>}
 
@@ -76,7 +76,7 @@ export default async function InventoryCountsPage() {
             </section>
           );
         })}
-        {!counts?.length ? <section style={card}>لا توجد عمليات جرد بعد.</section> : null}
+        {!counts?.length ? <section style={card}>لا توجد جلسات جرد بعد.</section> : null}
       </div>
     </main>
   );

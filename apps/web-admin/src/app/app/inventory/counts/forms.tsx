@@ -35,7 +35,7 @@ export function AddCountLineForm({ countId, variants }: { countId: string; varia
       </div>
       {state.error ? <p style={err}>{state.error}</p> : null}
       {state.success ? <p style={ok}>{state.success}</p> : null}
-      <button style={smallBtn}>إضافة/تحديث سطر</button>
+      <button style={smallBtn}>حفظ/تحديث سطر</button>
     </form>
   );
 }
@@ -46,7 +46,7 @@ export function SubmitCountButton({ countId }: { countId: string }) {
 }
 export function ApproveCountButton({ countId, idempotencyKey }: { countId: string; idempotencyKey: string }) {
   const [state, action] = useFormState(approveCountAction, initial);
-  return <form action={action} style={{display:'grid',gap:4}}><input type="hidden" name="count_id" value={countId} /><input type="hidden" name="idempotency_key" value={idempotencyKey} /><button style={smallBtn}>اعتماد وتوليد فروقات</button>{state.error?<span style={err}>{state.error}</span>:null}{state.success?<span style={ok}>{state.success}</span>:null}</form>;
+  return <form action={action} style={{display:'grid',gap:4}}><input type="hidden" name="count_id" value={countId} /><input type="hidden" name="idempotency_key" value={idempotencyKey} /><button style={smallBtn}>اعتماد الجرد وإنشاء فروقات</button>{state.error?<span style={err}>{state.error}</span>:null}{state.success?<span style={ok}>{state.success}</span>:null}</form>;
 }
 export function CancelCountButton({ countId }: { countId: string }) {
   const [state, action] = useFormState(cancelCountAction, initial);

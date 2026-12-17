@@ -90,13 +90,13 @@ export async function approveCountAction(_prev: ActionState, formData: FormData)
   const { data, error } = await supabase.rpc('inventory_approve_count', { p: { tenant_id: ctx.profile.tenant_id, count_id: countId, idempotency_key: idempotencyKey } });
   if (error) return { error: error.message };
   const result = (data ?? {}) as any;
-  if (result?.status === 'duplicate') return { success: 'تم اعتماد الجرد مسبقًا (idempotent).', details: `count=${countId}` };
+  if (result?.status === 'duplicate') return { success: 'تم اعتماد الجرد سابقًا (idempotent).', details: `count=${countId}` };
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: 'inventory.count.approve', entityType: 'inventory_count', entityId: countId, after: result });
   revalidatePath('/app/inventory/counts');
   revalidatePath(`/app/inventory/counts/${countId}`);
   revalidatePath('/app/inventory/stock-items');
   revalidatePath('/app/inventory/movements');
-  return { success: 'تم اعتماد الجرد وتوليد فروقات المخزون.', details: `count=${countId}` };
+  return { success: 'تم اعتماد الجرد وإنشاء فروقات المخزون.', details: `count=${countId}` };
 }
 
 export async function cancelCountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
