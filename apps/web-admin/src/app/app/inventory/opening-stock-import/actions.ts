@@ -1,11 +1,19 @@
-﻿"use server";
+"use server";
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
 import { writeAuditLog } from "@/lib/audit";
 
-export type DryRunRow = { row: number; variant_id: string; qty: number; unit_cost: number | null; batch_id: string | null; note: string | null };
+export type DryRunRow = {
+  row: number;
+  variant_id: string;
+  qty: number;
+  unit_cost: number | null;
+  batch_id: string | null;
+  note: string | null;
+  source_ref?: string | null;
+};
 export type DryRunResult = {
   file_name: string | null;
   total_rows: number;
@@ -48,28 +56,122 @@ function parseCsv(text: string): { headers: string[]; rows: Record<string, strin
 
 function isUuid(v: string) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v); }
 
-function buildDryRun(fileName: string | null, csvText: string): DryRunResult | { error: string } {
+async function resolveVariantIds(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  refs: Array<{ row: number; variant_id?: string; sku?: string; barcode?: string }>
+) {
+  const skuValues = Array.from(new Set(refs.map(r => (r.sku || "").trim()).filter(Boolean)));
+  const barcodeValues = Array.from(new Set(refs.map(r => (r.barcode || "").trim()).filter(Boolean)));
+
+  const skuMap = new Map<string, string[]>();
+  if (skuValues.length) {
+    const { data, error } = await supabase
+      .from("product_variants")
+      .select("id,sku")
+      .eq("tenant_id", tenantId)
+      .in("sku", skuValues)
+      .limit(1000);
+    if (error) throw new Error(`فشل مطابقة SKU: ${error.message}`);
+    for (const row of (data ?? []) as any[]) {
+      const sku = String(row.sku || "").trim();
+      if (!sku) continue;
+      const arr = skuMap.get(sku) ?? [];
+      arr.push(row.id);
+      skuMap.set(sku, arr);
+    }
+  }
+
+  const barcodeMap = new Map<string, string[]>();
+  if (barcodeValues.length) {
+    const { data, error } = await supabase
+      .from("product_barcodes")
+      .select("variant_id,barcode")
+      .eq("tenant_id", tenantId)
+      .in("barcode", barcodeValues)
+      .limit(2000);
+    if (error) throw new Error(`فشل مطابقة الباركود: ${error.message}`);
+    for (const row of (data ?? []) as any[]) {
+      const barcode = String(row.barcode || "").trim();
+      const variantId = String(row.variant_id || "").trim();
+      if (!barcode || !variantId) continue;
+      const arr = barcodeMap.get(barcode) ?? [];
+      if (!arr.includes(variantId)) arr.push(variantId);
+      barcodeMap.set(barcode, arr);
+    }
+  }
+
+  return { skuMap, barcodeMap };
+}
+
+async function buildDryRun(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  fileName: string | null,
+  csvText: string
+): Promise<DryRunResult | { error: string }> {
   const parsed = parseCsv(csvText);
   if (!parsed.headers.length) return { error: "ملف CSV فارغ أو بدون صفوف." };
-  const required = ["variant_id", "qty"];
-  const missing = required.filter((h) => !parsed.headers.includes(h));
-  if (missing.length) return { error: `أعمدة مطلوبة مفقودة: ${missing.join(", ")}` };
+  const hasVariantId = parsed.headers.includes("variant_id");
+  const hasSku = parsed.headers.includes("sku");
+  const hasBarcode = parsed.headers.includes("barcode");
+  if (!hasVariantId && !hasSku && !hasBarcode) {
+    return { error: "يجب توفير أحد الأعمدة: variant_id أو sku أو barcode (بالإضافة إلى qty)." };
+  }
+  if (!parsed.headers.includes("qty")) return { error: "عمود qty مطلوب." };
+
+  const baseRows = parsed.rows.map((r, idx) => ({
+    row: idx + 2,
+    variant_id_raw: String(r.variant_id || "").trim(),
+    sku: String(r.sku || "").trim(),
+    barcode: String(r.barcode || "").trim(),
+    qty: Number(String(r.qty || "").trim()),
+    unitCostRaw: String(r.unit_cost ?? "").trim(),
+    batch_id: String(r.batch_id ?? "").trim() || null,
+    note: String(r.note ?? "").trim() || null,
+  }));
+
+  let maps: { skuMap: Map<string, string[]>; barcodeMap: Map<string, string[]> };
+  try {
+    maps = await resolveVariantIds(supabase, tenantId, baseRows);
+  } catch (e: any) {
+    return { error: e?.message || "فشل مطابقة الأصناف من CSV." };
+  }
+
   const rows: DryRunRow[] = [];
   const errors: Array<{ row: number; field?: string; message: string }> = [];
-  parsed.rows.forEach((r, idx) => {
-    const rowNum = idx + 2;
-    const variant_id = String(r.variant_id || "").trim();
-    const qty = Number(String(r.qty || "").trim());
-    const unitCostRaw = String(r.unit_cost ?? "").trim();
-    const unit_cost = unitCostRaw === "" ? null : Number(unitCostRaw);
-    const batch_id = String(r.batch_id ?? "").trim() || null;
-    const note = String(r.note ?? "").trim() || null;
-    if (!isUuid(variant_id)) errors.push({ row: rowNum, field: "variant_id", message: "variant_id يجب أن يكون UUID صالحًا" });
-    if (!Number.isFinite(qty) || qty <= 0) errors.push({ row: rowNum, field: "qty", message: "qty يجب أن تكون رقمًا أكبر من 0" });
-    if (unit_cost !== null && (!Number.isFinite(unit_cost) || unit_cost < 0)) errors.push({ row: rowNum, field: "unit_cost", message: "unit_cost يجب أن تكون رقمًا >= 0" });
-    if (batch_id && !isUuid(batch_id)) errors.push({ row: rowNum, field: "batch_id", message: "batch_id يجب أن يكون UUID صالحًا" });
-    rows.push({ row: rowNum, variant_id, qty, unit_cost, batch_id, note });
-  });
+
+  for (const r of baseRows) {
+    const unit_cost = r.unitCostRaw === "" ? null : Number(r.unitCostRaw);
+    let variant_id = r.variant_id_raw;
+    let source_ref: string | null = null;
+
+    if (variant_id) {
+      source_ref = `variant_id:${variant_id}`;
+      if (!isUuid(variant_id)) errors.push({ row: r.row, field: "variant_id", message: "variant_id يجب أن يكون UUID صالحًا" });
+    } else if (r.sku) {
+      source_ref = `sku:${r.sku}`;
+      const matches = maps.skuMap.get(r.sku) ?? [];
+      if (matches.length === 0) errors.push({ row: r.row, field: "sku", message: `لم يتم العثور على SKU: ${r.sku}` });
+      else if (matches.length > 1) errors.push({ row: r.row, field: "sku", message: `SKU غير فريد (${matches.length} نتائج): ${r.sku}` });
+      else variant_id = matches[0];
+    } else if (r.barcode) {
+      source_ref = `barcode:${r.barcode}`;
+      const matches = maps.barcodeMap.get(r.barcode) ?? [];
+      if (matches.length === 0) errors.push({ row: r.row, field: "barcode", message: `لم يتم العثور على باركود: ${r.barcode}` });
+      else if (matches.length > 1) errors.push({ row: r.row, field: "barcode", message: `الباركود مرتبط بأكثر من صنف (${matches.length}): ${r.barcode}` });
+      else variant_id = matches[0];
+    } else {
+      errors.push({ row: r.row, field: "variant_id", message: "يجب توفير variant_id أو sku أو barcode" });
+    }
+
+    if (!Number.isFinite(r.qty) || r.qty <= 0) errors.push({ row: r.row, field: "qty", message: "qty يجب أن تكون رقمًا أكبر من 0" });
+    if (unit_cost !== null && (!Number.isFinite(unit_cost) || unit_cost < 0)) errors.push({ row: r.row, field: "unit_cost", message: "unit_cost يجب أن تكون رقمًا >= 0" });
+    if (r.batch_id && !isUuid(r.batch_id)) errors.push({ row: r.row, field: "batch_id", message: "batch_id يجب أن يكون UUID صالحًا" });
+
+    rows.push({ row: r.row, variant_id, qty: r.qty, unit_cost, batch_id: r.batch_id, note: r.note, source_ref });
+  }
+
   const badRows = new Set(errors.map(e => e.row)).size;
   return { file_name: fileName, total_rows: rows.length, valid_rows: rows.length - badRows, error_count: errors.length, errors: errors.slice(0, 200), preview: rows.slice(0, 30), rows };
 }
@@ -83,9 +185,11 @@ export async function dryRunOpeningStockImportAction(_prev: ActionState, formDat
   if (!(file instanceof File) || !file.name) return { error: "اختر ملف CSV." };
   const csvText = await file.text();
   if (!csvText.trim()) return { error: "الملف فارغ." };
-  const dryRun = buildDryRun(file.name, csvText);
+
+  const supabase = createClient();
+  const dryRun = await buildDryRun(supabase, ctx.profile.tenant_id, file.name, csvText);
   if ("error" in dryRun) return { error: dryRun.error, warehouseId, csvText };
-  return { success: `تم فحص الملف. الصفوف: ${dryRun.total_rows}، الأخطاء: ${dryRun.error_count}`, dryRun, csvText, warehouseId };
+  return { success: `تم فحص الملف. الصفوف: ${dryRun.total_rows}، الصالحة: ${dryRun.valid_rows}، الأخطاء: ${dryRun.error_count}`, dryRun, csvText, warehouseId };
 }
 
 export async function commitOpeningStockImportAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -97,12 +201,13 @@ export async function commitOpeningStockImportAction(_prev: ActionState, formDat
   if (!warehouseId) return { error: "المستودع مفقود." };
   if (!idempotencyKey) return { error: "مفتاح idempotency مفقود." };
   if (!csvText) return { error: "نفّذ Dry Run أولاً (أو لم يتم تمرير CSV للحفظ)." };
-  const dryRun = buildDryRun(null, csvText);
+
+  const supabase = createClient();
+  const dryRun = await buildDryRun(supabase, ctx.profile.tenant_id, null, csvText);
   if ("error" in dryRun) return { error: dryRun.error, csvText, warehouseId };
   if (dryRun.error_count > 0) return { error: "لا يمكن الاستيراد قبل إصلاح أخطاء CSV.", dryRun, csvText, warehouseId };
   if (!dryRun.rows.length) return { error: "لا توجد صفوف قابلة للاستيراد.", dryRun, csvText, warehouseId };
 
-  const supabase = createClient();
   const { data, error } = await supabase.rpc("inventory_import_opening_stock_commit", {
     p: {
       tenant_id: ctx.profile.tenant_id,

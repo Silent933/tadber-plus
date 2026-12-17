@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useFormState, useFormStatus } from "react-dom";
 import type { ActionState } from "./actions";
 import { dryRunOpeningStockImportAction, commitOpeningStockImportAction } from "./actions";
@@ -27,7 +27,7 @@ export function OpeningStockImportForm({ warehouses, idempotencyKey }: { warehou
             <input type="file" name="file" accept=".csv,text/csv" style={input} required />
           </label>
         </div>
-        <p style={hint}>الأعمدة المطلوبة: <code>variant_id,qty</code> — اختيارية: <code>unit_cost,batch_id,note</code></p>
+        <p style={hint}>الأعمدة المطلوبة: <code>qty</code> + أحد الأعمدة (<code>variant_id</code> أو <code>sku</code> أو <code>barcode</code>). اختيارية: <code>unit_cost,batch_id,note</code></p>
         {dryState.error ? <p style={err}>{dryState.error}</p> : null}
         {dryState.success ? <p style={ok}>{dryState.success}</p> : null}
         <Btn label="فحص الملف (Dry Run)" />
@@ -60,7 +60,7 @@ export function OpeningStockImportForm({ warehouses, idempotencyKey }: { warehou
           <h3 style={h3}>معاينة الصفوف (أول 30)</h3>
           <div style={{ overflowX: "auto" }}>
             <table style={table}>
-              <thead><tr><th style={th}>#</th><th style={th}>variant_id</th><th style={th}>qty</th><th style={th}>unit_cost</th><th style={th}>batch_id</th><th style={th}>note</th></tr></thead>
+              <thead><tr><th style={th}>#</th><th style={th}>variant_id (resolved)</th><th style={th}>qty</th><th style={th}>unit_cost</th><th style={th}>batch_id</th><th style={th}>note</th></tr></thead>
               <tbody>
                 {dryRun.preview.map((r) => (
                   <tr key={`${r.row}-${r.variant_id}`}>
