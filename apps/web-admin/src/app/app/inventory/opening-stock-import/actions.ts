@@ -34,8 +34,8 @@ function parseCsv(text: string): { headers: string[]; rows: Record<string, strin
       field += ch; continue;
     }
     if (ch === '"') { inQuotes = true; continue; }
-    if (ch === ',') { row.push(field); field = ""; continue; }
-    if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ""; continue; }
+    if (ch === ",") { row.push(field); field = ""; continue; }
+    if (ch === "\n") { row.push(field); rows.push(row); row = []; field = ""; continue; }
     field += ch;
   }
   if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
