@@ -1,0 +1,10 @@
+{
+  "name": "تَدبير",
+  "short_name": "تَدبير",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#f7f7f5",
+  "theme_color": "#1f6f43",
+  "lang": "ar",
+  "dir": "rtl"
+}

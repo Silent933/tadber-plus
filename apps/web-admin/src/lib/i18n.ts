@@ -1,0 +1,70 @@
+export type Locale = "ar" | "en";
+
+export const dictionaries: Record<Locale, Record<string, string>> = {
+  ar: {
+    appTitle: "تَدبير",
+    dashboard: "لوحة التحكم",
+    settings: "الإعدادات",
+    audit: "سجل التدقيق",
+    pos: "نقطة البيع",
+    catalog: "الكتالوج",
+    inventory: "المخزون",
+    products: "المنتجات",
+    categories: "التصنيفات",
+    units: "الوحدات",
+    priceLists: "قوائم الأسعار",
+    warehouses: "المستودعات",
+    stockItems: "أرصدة الأصناف",
+    movements: "حركات المخزون",
+    openingBalance: "الرصيد الافتتاحي",
+    openingImport: "استيراد رصيد افتتاحي",
+    adjustments: "تسوية مخزون",
+    transfers: "التحويلات",
+    counts: "الجرد",
+    expiry: "الدُفعات والصلاحية",
+    sync: "المزامنة",
+    signOut: "تسجيل الخروج",
+    language: "اللغة",
+    online: "متصل",
+    offline: "غير متصل",
+    pending: "معلّق",
+    syncNow: "مزامنة الآن",
+    conflicts: "التعارضات",
+    noAccess: "لا صلاحية للوصول إلى هذه الصفحة."
+  },
+  en: {
+    appTitle: "Tadber",
+    dashboard: "Dashboard",
+    settings: "Settings",
+    audit: "Audit log",
+    pos: "POS",
+    catalog: "Catalog",
+    inventory: "Inventory",
+    products: "Products",
+    categories: "Categories",
+    units: "Units",
+    priceLists: "Price lists",
+    warehouses: "Warehouses",
+    stockItems: "Stock balances",
+    movements: "Stock movements",
+    openingBalance: "Opening balance",
+    openingImport: "Opening stock import",
+    adjustments: "Stock adjustments",
+    transfers: "Transfers",
+    counts: "Stock counts",
+    expiry: "Batches & expiry",
+    sync: "Sync",
+    signOut: "Sign out",
+    language: "Language",
+    online: "Online",
+    offline: "Offline",
+    pending: "Pending",
+    syncNow: "Sync now",
+    conflicts: "Conflicts",
+    noAccess: "You do not have access to this page."
+  }
+};
+
+export function translate(locale: Locale, key: string): string {
+  return dictionaries[locale][key] ?? dictionaries.ar[key] ?? key;
+}

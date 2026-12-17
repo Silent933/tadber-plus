@@ -39,3 +39,15 @@ export function canViewAudit(ctx: SessionContext): boolean {
   // P1 simplification: settings admins/managers can view audit; RLS still enforces tenant scope.
   return canManageSettings(ctx);
 }
+
+export function canManageCatalog(ctx: SessionContext): boolean {
+  return canManageSettings(ctx);
+}
+
+export function canManageInventory(ctx: SessionContext): boolean {
+  return canManageSettings(ctx);
+}
+
+export function canUsePos(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Cashier", "Sales"]);
+}
