@@ -167,6 +167,7 @@ declare
   v_new_avg numeric(18,6);
   v_movement_type text;
   v_abs_qty numeric(18,6);
+  v_reference_type text;
 begin
   if v_tenant_id is null or v_warehouse_id is null or v_variant_id is null then
     raise exception 'tenant_id, warehouse_id, variant_id are required';
@@ -236,21 +237,19 @@ begin
     end if;
   end if;
 
-  v_movement_type := case when v_qty_delta >= 0 then 'adjustment' else 'adjustment' end; -- keep enum-safe; sign represented by separate logic
+  -- Ledger convention (schema-compatible: qty/qty_in_base CHECK > 0):
+  -- movement_type stays 'adjustment'; qty/qty_in_base store abs(delta).
+  -- Direction is encoded in reference_type; stock_items.on_hand_qty is the signed source of truth.
+  v_movement_type := 'adjustment';
   v_abs_qty := abs(v_qty_delta);
+  v_reference_type := case when v_qty_delta >= 0 then 'adjustment_increase' else 'adjustment_decrease' end;
 
-  -- Store adjustment as movement_type='adjustment' with qty_in_base=abs(delta).
-  -- Convention: for negative adjustments we also insert a compensating representation via note/sign fields? 
-  -- To keep ledger explicit and compatible with existing enum/checks, we record:
-  --   - positive delta as adjustment (qty_in_base=+delta, movement semantics = increase)
-  --   - negative delta as adjustment row but encode direction in reference_type/note and apply delta to stock_items.
-  -- Consumers must use stock_items as source of truth; movement sign is represented by reference_type.
   insert into public.stock_movements (
     tenant_id, warehouse_id, variant_id, batch_id, movement_type, qty, unit_id, qty_in_base,
     unit_cost, currency_code, reference_type, reference_id, idempotency_key, occurred_at, note
   ) values (
     v_tenant_id, v_warehouse_id, v_variant_id, v_batch_id, v_movement_type, v_abs_qty, null, v_abs_qty,
-    v_unit_cost, v_currency_code, case when v_qty_delta >= 0 then 'adjustment_increase' else 'adjustment_decrease' end,
+    v_unit_cost, v_currency_code, v_reference_type,
     null, v_idempotency_key, v_occurred_at, v_reason
   ) returning id into v_movement_id;
 
@@ -713,8 +712,97 @@ exception
 end;
 $$;
 
+create or replace function public.inventory_create_transfer(p jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $
+declare
+  v_tenant_id uuid := (p->>'tenant_id')::uuid;
+  v_from_warehouse_id uuid := (p->>'from_warehouse_id')::uuid;
+  v_to_warehouse_id uuid := (p->>'to_warehouse_id')::uuid;
+  v_reference_no text := nullif(btrim(p->>'reference_no'), '');
+  v_notes text := nullif(btrim(p->>'notes'), '');
+  v_status text := coalesce(nullif(btrim(p->>'status'), ''), 'draft');
+  v_lines jsonb := coalesce(p->'lines', '[]'::jsonb);
+  v_line jsonb;
+  v_transfer_id uuid;
+  v_created_at timestamptz := now();
+  v_variant_id uuid;
+  v_batch_id uuid;
+  v_unit_id uuid;
+  v_qty numeric(18,6);
+  v_qty_in_base numeric(18,6);
+  v_lines_out jsonb := '[]'::jsonb;
+  v_line_id uuid;
+begin
+  if v_tenant_id is null or v_from_warehouse_id is null or v_to_warehouse_id is null then
+    raise exception 'tenant_id, from_warehouse_id, to_warehouse_id are required';
+  end if;
+  if v_from_warehouse_id = v_to_warehouse_id then
+    raise exception 'from_warehouse_id and to_warehouse_id must differ';
+  end if;
+  if v_status not in ('draft','in_transit') then
+    raise exception 'status must be draft or in_transit';
+  end if;
+  if jsonb_typeof(v_lines) <> 'array' or jsonb_array_length(v_lines) = 0 then
+    raise exception 'lines is required';
+  end if;
+
+  insert into public.stock_transfers (
+    tenant_id, from_warehouse_id, to_warehouse_id, status, reference_no, notes, created_at, updated_at
+  ) values (
+    v_tenant_id, v_from_warehouse_id, v_to_warehouse_id, v_status, v_reference_no, v_notes, v_created_at, v_created_at
+  ) returning id into v_transfer_id;
+
+  for v_line in select value from jsonb_array_elements(v_lines)
+  loop
+    v_variant_id := (v_line->>'variant_id')::uuid;
+    v_batch_id := nullif(v_line->>'batch_id', '')::uuid;
+    v_unit_id := nullif(v_line->>'unit_id', '')::uuid;
+    v_qty := (v_line->>'qty')::numeric;
+    v_qty_in_base := coalesce(nullif(v_line->>'qty_in_base','')::numeric, v_qty);
+
+    if v_variant_id is null then raise exception 'line.variant_id is required'; end if;
+    if v_qty is null or v_qty <= 0 then raise exception 'line.qty must be > 0'; end if;
+    if v_qty_in_base is null or v_qty_in_base <= 0 then raise exception 'line.qty_in_base must be > 0'; end if;
+
+    insert into public.stock_transfer_lines (
+      tenant_id, transfer_id, variant_id, batch_id, unit_id, qty, qty_in_base, created_at, updated_at
+    ) values (
+      v_tenant_id, v_transfer_id, v_variant_id, v_batch_id, v_unit_id, v_qty, v_qty_in_base, v_created_at, v_created_at
+    ) returning id into v_line_id;
+
+    v_lines_out := v_lines_out || jsonb_build_array(jsonb_build_object(
+      'id', v_line_id,
+      'variant_id', v_variant_id,
+      'batch_id', v_batch_id,
+      'unit_id', v_unit_id,
+      'qty', v_qty,
+      'qty_in_base', v_qty_in_base
+    ));
+  end loop;
+
+  return jsonb_build_object(
+    'status', 'ok',
+    'transfer', jsonb_build_object(
+      'id', v_transfer_id,
+      'tenant_id', v_tenant_id,
+      'from_warehouse_id', v_from_warehouse_id,
+      'to_warehouse_id', v_to_warehouse_id,
+      'status', v_status,
+      'reference_no', v_reference_no,
+      'notes', v_notes
+    ),
+    'lines', v_lines_out
+  );
+end;
+$;
+
 grant execute on function public.inventory_post_opening_balance(jsonb) to authenticated;
 grant execute on function public.inventory_post_adjustment(jsonb) to authenticated;
+grant execute on function public.inventory_create_transfer(jsonb) to authenticated;
 grant execute on function public.inventory_complete_transfer(jsonb) to authenticated;
 grant execute on function public.inventory_approve_count(jsonb) to authenticated;
 grant execute on function public.inventory_post_damage_expiry(jsonb) to authenticated;

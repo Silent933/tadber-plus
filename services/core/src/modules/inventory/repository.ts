@@ -257,11 +257,21 @@ export type TransferLineInput = {
   qty_in_base?: number;
 };
 
-export async function createTransfer<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>) {
-  const rows = await restInsert<T>(env, token, "stock_transfers", payload, { select: "id,tenant_id,from_warehouse_id,to_warehouse_id,status,reference_no,notes,created_at,updated_at" });
-  return rows[0] ?? null;
+export type CreateTransferInput = {
+  tenant_id: string;
+  from_warehouse_id: string;
+  to_warehouse_id: string;
+  reference_no?: string | null;
+  notes?: string | null;
+  status?: "draft" | "in_transit";
+  lines: TransferLineInput[];
+};
+
+export async function createTransfer<T = unknown>(env: AppEnv, token: string, payload: CreateTransferInput) {
+  return await restRpc<T>(env, token, "inventory_create_transfer", { p: payload });
 }
 
+// Legacy helper (kept for compatibility; prefer createTransfer RPC for atomicity).
 export async function createTransferLines<T = unknown>(env: AppEnv, token: string, payload: Record<string, unknown>[]) {
   if (!payload.length) return [];
   return await restInsert<T>(env, token, "stock_transfer_lines", payload as any, { select: "id,tenant_id,transfer_id,variant_id,batch_id,unit_id,qty,qty_in_base,created_at" });

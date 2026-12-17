@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { json, notImplemented, forbidden } from "../../common/http.ts";
 import { validateRequest, getRequestUrl } from "../../common/validation.ts";
 import { DbNotConfiguredError, DbQueryError, getUserToken, isDbConfigured } from "../../db/supabase-rest.ts";
-import { listWarehouses, listStockItems, getStockSummary, listMovements, listBatches, createWarehouse, updateWarehouse, postOpeningBalance, postAdjustment, listTransfers, getTransferById, listTransferLines, createTransfer, createTransferLines, postTransferComplete, updateTransfer, listInventoryCounts, createInventoryCount, getInventoryCountById, listInventoryCountLines, upsertInventoryCountLines, updateInventoryCount, postInventoryCountApprove, postDamageExpiry, postOpeningStockImportCommit } from "./repository.ts";
+import { listWarehouses, listStockItems, getStockSummary, listMovements, listBatches, createWarehouse, updateWarehouse, postOpeningBalance, postAdjustment, listTransfers, getTransferById, listTransferLines, createTransfer, postTransferComplete, updateTransfer, listInventoryCounts, createInventoryCount, getInventoryCountById, listInventoryCountLines, upsertInventoryCountLines, updateInventoryCount, postInventoryCountApprove, postDamageExpiry, postOpeningStockImportCommit } from "./repository.ts";
 import type { AppContext } from "../../app.ts";
 import type { RequestContext } from "../../auth/types.ts";
 import { canRead, canManageInventory, canApproveInventory } from "../../auth/rbac.ts";
@@ -379,26 +379,22 @@ export function registerInventoryRoutes(add: AddRoute) {
       if (l.qty_in_base !== undefined && (!Number.isFinite(Number(l.qty_in_base)) || Number(l.qty_in_base) <= 0)) { json(res, 400, { error: { code:"VALIDATION_ERROR", message:`lines[${i}].qty_in_base must be > 0`, trace_id: rc.requestId } }); return; }
     }
     try {
-      const transfer = await createTransfer<any>(ctx.env, s.token, {
+      const data = await createTransfer<any>(ctx.env, s.token, {
         tenant_id: s.tenantId,
         from_warehouse_id: b.from_warehouse_id,
         to_warehouse_id: b.to_warehouse_id,
         reference_no: b.reference_no ?? null,
         notes: b.notes ?? null,
         status: "draft",
+        lines: lines.map((l:any) => ({
+          variant_id: l.variant_id,
+          batch_id: l.batch_id ?? null,
+          unit_id: l.unit_id ?? null,
+          qty: Number(l.qty),
+          qty_in_base: l.qty_in_base === undefined ? Number(l.qty) : Number(l.qty_in_base),
+        })),
       });
-      if (!transfer?.id) { json(res, 502, { error: { code:"DB_QUERY_FAILED", message:"Failed to create transfer header", trace_id: rc.requestId } }); return; }
-      const linePayload = lines.map((l:any) => ({
-        tenant_id: s.tenantId,
-        transfer_id: transfer.id,
-        variant_id: l.variant_id,
-        batch_id: l.batch_id ?? null,
-        unit_id: l.unit_id ?? null,
-        qty: Number(l.qty),
-        qty_in_base: l.qty_in_base === undefined ? Number(l.qty) : Number(l.qty_in_base),
-      }));
-      const createdLines = await createTransferLines(ctx.env, s.token, linePayload);
-      json(res, 201, { data: { ...transfer, lines: createdLines } });
+      json(res, 201, { data });
     } catch (err) {
       if (!handleReadError(res, err, rc.requestId)) throw err;
     }
