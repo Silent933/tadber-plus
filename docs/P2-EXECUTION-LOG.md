@@ -115,3 +115,12 @@ pm run build:web PASS.
   - Run authenticated end-to-end smoke on dev after apply.
   - Opening-stock import still lacks row-level `warehouse_id`/stronger mapping UI; transfer create now atomic in draft but needs DB apply + real test.
 
+### Slice 9 (2026-12-17, local) - Opening-stock import validation + RPC hardening (draft)
+- Core API dry-run now requires resolved `variant_id` + `qty` headers and documents that web-admin supports sku/barcode mapping; optional row `warehouse_id` must be UUID.
+- Commit route validates row `warehouse_id`: when present, it must be a UUID and match the single request `warehouse_id`; mismatch returns `VALIDATION_ERROR` (multi-warehouse import still unsupported in MVP).
+- RPC draft `inventory_import_opening_stock_commit` now reads row `warehouse_id` when supplied, rejects mismatched row warehouse, and uses it consistently for stock lookup/insert/update/movement insert.
+- RPC draft `inventory_create_transfer` now verifies each line `variant_id` belongs to the caller's tenant before writing.
+- Files: `services/core/src/modules/inventory/routes.ts`, `supabase/migrations/202612160001_p2_inventory_rpcs_draft.sql`, `docs/P2-EXECUTION-LOG.md`.
+- Local verification: `npm run check:core` PASS (63 routes), `npm run lint:web` PASS, `node --check` on modified routes PASS.
+- Pending: apply updated RPC draft on dev after backup confirmation; authenticated CSV mismatch/replay smoke.
+

@@ -630,6 +630,7 @@ declare
   v_new_on_hand numeric(18,6);
   v_new_avg numeric(18,6);
   v_result_ids jsonb := '[]'::jsonb;
+  v_row_warehouse_id uuid;
 begin
   if v_tenant_id is null or v_warehouse_id is null then raise exception 'tenant_id and warehouse_id are required'; end if;
   if v_idempotency_key is null or btrim(v_idempotency_key) = '' then raise exception 'idempotency_key is required'; end if;
@@ -649,18 +650,22 @@ begin
   loop
     v_idx := v_idx + 1;
     v_variant_id := nullif(v_row->>'variant_id','')::uuid;
+    v_row_warehouse_id := coalesce(nullif(v_row->>'warehouse_id','')::uuid, v_warehouse_id);
     v_batch_id := nullif(v_row->>'batch_id','')::uuid;
     v_qty := (v_row->>'qty')::numeric;
     v_unit_cost := nullif(v_row->>'unit_cost','')::numeric;
     v_note := nullif(v_row->>'note','');
 
+    if v_row_warehouse_id <> v_warehouse_id then
+      raise exception 'row warehouse_id must match request warehouse_id (multi-warehouse import not supported) row=%', v_idx;
+    end if;
     if v_variant_id is null then raise exception 'variant_id is required for row %', v_idx; end if;
     if v_qty is null or v_qty <= 0 then raise exception 'qty must be > 0 for row %', v_idx; end if;
     if v_unit_cost is not null and v_unit_cost < 0 then raise exception 'unit_cost must be >= 0 for row %', v_idx; end if;
 
     select sm.id into v_existing_id
     from public.stock_movements sm
-    where sm.tenant_id = v_tenant_id and sm.warehouse_id = v_warehouse_id and sm.variant_id = v_variant_id
+    where sm.tenant_id = v_tenant_id and sm.warehouse_id = v_row_warehouse_id and sm.variant_id = v_variant_id
       and sm.reference_type in ('opening_balance','opening_stock_import')
     limit 1;
     if v_existing_id is not null then
@@ -669,11 +674,11 @@ begin
 
     select * into v_item
     from public.stock_items
-    where tenant_id = v_tenant_id and warehouse_id = v_warehouse_id and variant_id = v_variant_id
+    where tenant_id = v_tenant_id and warehouse_id = v_row_warehouse_id and variant_id = v_variant_id
     for update;
     if not found then
       insert into public.stock_items (tenant_id, warehouse_id, variant_id, on_hand_qty, reserved_qty, avg_cost, last_cost)
-      values (v_tenant_id, v_warehouse_id, v_variant_id, 0, 0, null, null)
+      values (v_tenant_id, v_row_warehouse_id, v_variant_id, 0, 0, null, null)
       returning * into v_item;
     end if;
 
@@ -698,7 +703,7 @@ begin
       tenant_id, warehouse_id, variant_id, batch_id, movement_type, qty, unit_id, qty_in_base, unit_cost, currency_code,
       reference_type, reference_id, idempotency_key, occurred_at, note
     ) values (
-      v_tenant_id, v_warehouse_id, v_variant_id, v_batch_id, 'opening', v_qty, null, v_qty, v_unit_cost, null,
+      v_tenant_id, v_row_warehouse_id, v_variant_id, v_batch_id, 'opening', v_qty, null, v_qty, v_unit_cost, null,
       'opening_stock_import', null, (v_idempotency_key || ':' || v_idx::text), now(), coalesce(v_note, 'Opening stock import')
     ) returning id into v_movement_id;
 
@@ -767,6 +772,9 @@ begin
     if v_variant_id is null then raise exception 'line.variant_id is required'; end if;
     if v_qty is null or v_qty <= 0 then raise exception 'line.qty must be > 0'; end if;
     if v_qty_in_base is null or v_qty_in_base <= 0 then raise exception 'line.qty_in_base must be > 0'; end if;
+
+    perform 1 from public.product_variants pv where pv.id = v_variant_id and pv.tenant_id = v_tenant_id;
+    if not found then raise exception 'variant not found in tenant (%)', v_variant_id; end if;
 
     insert into public.stock_transfer_lines (
       tenant_id, transfer_id, variant_id, batch_id, unit_id, qty, qty_in_base, created_at, updated_at
