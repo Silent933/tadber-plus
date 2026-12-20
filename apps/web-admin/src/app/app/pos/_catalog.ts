@@ -20,7 +20,7 @@ export async function loadSaleCatalog(tenantId: string): Promise<{ variants: Sal
   const [productsRes, variantsRes, pricesRes, barcodesRes] = await Promise.all([
     supabase.from("products").select("id,name_ar,name_en,is_active,track_stock,base_unit_id")
       .eq("tenant_id", tenantId).eq("is_active", true).order("name_ar", { ascending: true }).limit(2000),
-    supabase.from("product_variants").select("id,product_id,name_ar,name_en,barcode_primary,sku,unit_id,is_active")
+    supabase.from("product_variants").select("id,product_id,name_ar,name_en,barcode_primary,sku,is_active")
       .eq("tenant_id", tenantId).eq("is_active", true).limit(5000),
     supabase.from("product_prices").select("variant_id,unit_id,base_price,base_currency_code,price_list_id,is_active")
       .eq("tenant_id", tenantId).eq("is_active", true).limit(10000),
@@ -51,7 +51,7 @@ export async function loadSaleCatalog(tenantId: string): Promise<{ variants: Sal
   for (const v of variants) {
     const product: any = products.get(v.product_id);
     if (!product) continue;
-    const unitId = v.unit_id || product.base_unit_id || null;
+    const unitId = product.base_unit_id || null;
     const price = priceByVariant.get(`${v.id}|${unitId ?? ""}`) ?? priceByVariant.get(`${v.id}|`);
     out.push({
       variant_id: v.id,
