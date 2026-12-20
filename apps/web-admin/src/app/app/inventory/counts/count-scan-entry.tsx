@@ -67,7 +67,7 @@ export function CountScanEntry({ countId, options, barcodeMap }: {
 
 const label: React.CSSProperties = { display: "grid", gap: 4, fontSize: 12 };
 const input: React.CSSProperties = { border: "1px solid #ccc", borderRadius: 6, padding: "7px 9px", fontSize: 13, width: "100%" };
-const grid2: React.CSSProperties = { display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" };
+const grid2: React.CSSProperties = { display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))" };
 const smallBtn: React.CSSProperties = { border: "1px solid #1f6f43", borderRadius: 8, padding: "6px 10px", background: "#f3fbf6", color: "#1f6f43", cursor: "pointer", fontSize: 12, width: "fit-content" };
 const err: React.CSSProperties = { margin: 0, color: "#b42318", fontSize: 12 };
 const ok: React.CSSProperties = { margin: 0, color: "#166534", fontSize: 12 };

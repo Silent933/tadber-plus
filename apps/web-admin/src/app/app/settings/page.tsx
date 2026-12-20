@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAuthedContext, canManageSettings, canManageUsersRoles } from "@/lib/guards";
 
@@ -24,7 +24,7 @@ export default async function SettingsPage() {
       <div style={{ marginBottom: 16 }}><Link href="/app" style={{ color: "#1f6f43" }}>← الرجوع للوحة</Link></div>
       <h1 style={{ marginBottom: 8 }}>إعدادات النظام</h1>
       <p style={{ marginTop: 0, color: "#666" }}>إعدادات الشركة/الفروع/المستخدمين والإعدادات المالية.</p>
-      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,240px),1fr))" }}>
         {cards.map((c) => (
           <Link key={c.href} href={c.href} style={cardStyle}>
             <h2 style={{ margin: 0, fontSize: 18 }}>{c.title}</h2>

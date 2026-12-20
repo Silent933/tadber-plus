@@ -35,7 +35,7 @@ export default async function CurrenciesSettingsPage() {
       <h1 style={{ marginBottom: 8 }}>العملات وأسعار الصرف</h1>
       <p style={{ marginTop: 0, color: "#666" }}>سعر الصرف يُدخل يدويًا (مصدر الحقيقة). يمكن إضافة مساعد سعر سوق لاحقًا.</p>
 
-      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", marginBottom: 20 }}>
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", marginBottom: 20 }}>
         <CurrencyCreateForm />
         <ExchangeRateForm currencies={codes.length ? codes : [base, "USD"]} defaultBase={base} />
       </div>

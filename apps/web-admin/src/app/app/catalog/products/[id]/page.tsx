@@ -319,5 +319,5 @@ const h2: React.CSSProperties = { marginTop: 0, marginBottom: 12, fontSize: 18 }
 const table: React.CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: 14 };
 const th: React.CSSProperties = { textAlign: "right", padding: "8px 6px", borderBottom: "1px solid #ddd", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "8px 6px", borderBottom: "1px solid #f0f0ee", verticalAlign: "top" };
-const grid2: React.CSSProperties = { display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))" };
+const grid2: React.CSSProperties = { display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,420px),1fr))" };
 const muted: React.CSSProperties = { color: "#666", fontSize: 13, margin: 0 };

@@ -16,7 +16,7 @@ type CartLine = { variant: SaleVariant; qty: number; unit_price: number; discoun
 type PayLine = { method_id: string; method_name: string; amount: string };
 
 const box: React.CSSProperties = { background: "#fff", border: "1px solid #e5e5e0", borderRadius: 12, padding: 16 };
-const row: React.CSSProperties = { display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", alignItems: "end" };
+const row: React.CSSProperties = { display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,160px),1fr))", alignItems: "end" };
 const label: React.CSSProperties = { display: "grid", gap: 5, fontSize: 13 };
 const input: React.CSSProperties = { border: "1px solid #ccc", borderRadius: 8, padding: "8px 10px", fontSize: 14, width: "100%" };
 const primary: React.CSSProperties = { border: 0, borderRadius: 8, padding: "9px 14px", background: "#1f6f43", color: "#fff", cursor: "pointer", fontSize: 13 };
@@ -253,7 +253,7 @@ export function PosClient(props: {
       {message && props.shift ? <p style={msg(message.ok)}>{message.text}</p> : null}
 
       {tab === "sale" ? (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(280px,1fr) minmax(320px,1fr)", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", gap: 16 }}>
           <section style={box}>
             <h2 style={{ marginTop: 0, fontSize: 17 }}>الأصناف</h2>
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث بالاسم / باركود / SKU" style={{ ...input, marginBottom: 10 }} />

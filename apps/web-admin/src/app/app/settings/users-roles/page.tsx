@@ -30,7 +30,7 @@ export default async function UsersRolesSettingsPage() {
       <h1 style={{ marginBottom: 8 }}>المستخدمون والأدوار</h1>
       <p style={{ marginTop: 0, color: "#666" }}>P1: إنشاء أدوار وربط المستخدمين بالأدوار (صلاحية Owner/Admin).</p>
 
-      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", marginBottom: 16 }}>
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", marginBottom: 16 }}>
         <CreateUserForm branches={(branches ?? []).map((b) => ({ id: b.id, name: b.name }))} />
         <CreateRoleForm />
         <AssignRoleForm

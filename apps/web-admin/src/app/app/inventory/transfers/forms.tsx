@@ -57,7 +57,7 @@ export function CreateTransferForm(props: { warehouses: WarehouseOption[]; varia
           <button type="button" style={smallBtn} onClick={addLine} disabled={!canAdd}>+ إضافة سطر</button>
         </div>
         {lines.map((line, index) => (
-          <div key={index} style={{ display: "grid", gap: 8, gridTemplateColumns: "minmax(220px,2fr) minmax(120px,1fr) minmax(160px,1fr) auto", alignItems: "end", border: "1px solid #eee", borderRadius: 8, padding: 10 }}>
+          <div key={index} style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,170px),1fr))", alignItems: "end", border: "1px solid #eee", borderRadius: 8, padding: 10 }}>
             <label style={label}>الصنف/المتغير
               <select value={line.variant_id} onChange={(e) => updateLine(index, { variant_id: e.target.value })} style={input} required>
                 <option value="">اختر...</option>
@@ -122,7 +122,7 @@ export function CancelTransferButton({ transferId, compact }: { transferId: stri
 
 const card: React.CSSProperties = { background: "#fff", border: "1px solid #e5e5e0", borderRadius: 12, padding: 16, display: "grid", gap: 12 };
 const h3: React.CSSProperties = { margin: 0, fontSize: 16 };
-const grid2: React.CSSProperties = { display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" };
+const grid2: React.CSSProperties = { display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))" };
 const label: React.CSSProperties = { display: "grid", gap: 6, fontSize: 14 };
 const input: React.CSSProperties = { border: "1px solid #ccc", borderRadius: 8, padding: "10px 12px", fontSize: 14, background: "#fff" };
 const btn: React.CSSProperties = { border: 0, borderRadius: 8, padding: "10px 14px", background: "#1f6f43", color: "#fff", cursor: "pointer", fontSize: 14, width: "fit-content" };

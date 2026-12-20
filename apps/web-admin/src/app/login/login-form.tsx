@@ -19,7 +19,7 @@ export function LoginForms() {
   const [signUpState, signUpFormAction] = useFormState(signUpAction, initialState);
 
   return (
-    <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
+    <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,280px),1fr))" }}>
       <form action={signInFormAction} style={cardStyle}>
         <h2 style={h2Style}>تسجيل الدخول</h2>
         <label style={labelStyle}>البريد الإلكتروني

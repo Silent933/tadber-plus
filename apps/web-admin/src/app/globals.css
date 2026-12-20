@@ -31,6 +31,26 @@ body {
   max-width: 100%;
 }
 
+.app-content > main {
+  margin: 0 auto !important;
+  padding: 0 !important;
+}
+
+.app-user {
+  min-width: 0;
+}
+
+.sync-status {
+  flex-shrink: 0;
+}
+
+input,
+select,
+textarea,
+button {
+  max-width: 100%;
+}
+
 .mobile-nav-btn,
 .nav-backdrop {
   display: none;
@@ -87,11 +107,25 @@ body {
 @media (max-width: 560px) {
   .app-header {
     gap: 8px;
+    padding: 10px 12px;
   }
 
-  .app-header > div:first-child {
-    font-size: 13px;
-    min-width: 0;
+  .app-content {
+    padding: 12px 12px 32px !important;
+  }
+
+  .mobile-nav-btn {
+    order: 1;
+  }
+
+  .app-user {
+    order: 2;
     flex: 1 1 100%;
+    font-size: 13px;
+  }
+
+  .sync-status {
+    order: 3;
+    font-size: 11px;
   }
 }

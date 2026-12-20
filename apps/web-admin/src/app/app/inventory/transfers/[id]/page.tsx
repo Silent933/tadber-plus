@@ -49,7 +49,7 @@ export default async function TransferDetailPage({ params }: { params: { id: str
 
       <section style={card}>
         <h2 style={h2}>البيانات الأساسية</h2>
-        <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", fontSize: 14 }}>
+        <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,180px),1fr))", fontSize: 14 }}>
           <div>من: <strong>{wh.get(transfer.from_warehouse_id) ?? transfer.from_warehouse_id}</strong></div>
           <div>إلى: <strong>{wh.get(transfer.to_warehouse_id) ?? transfer.to_warehouse_id}</strong></div>
           <div>الحالة: <strong>{transfer.status}</strong></div>

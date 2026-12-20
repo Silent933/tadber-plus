@@ -46,7 +46,7 @@ export function SyncStatusBadge() {
   const label = !online ? "Offline" : pending > 0 ? `${pending} pending` : "Online";
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+    <div className="sync-status" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: tone }}>
         <span style={{ width: 8, height: 8, borderRadius: "50%", background: tone }} />
         {syncing ? "Syncing…" : label}

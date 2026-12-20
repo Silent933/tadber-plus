@@ -98,7 +98,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <div className="app-main-col">
         <header className="app-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 22px", background: "#fff", borderBottom: "1px solid #e5e5e0" }}>
           <MobileNavControls />
-          <div style={{ fontWeight: 600 }}>
+          <div className="app-user" style={{ fontWeight: 600 }}>
             {ctx.profile.full_name} <span style={{ color: "#666", fontWeight: 400 }}>({ctx.memberships.map((m) => m.role_name).join("، ") || "-"})</span>
           </div>
           <SyncStatusBadge />
