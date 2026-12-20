@@ -155,3 +155,18 @@ pm run build:web PASS.
 - Vercel live check (2026-12-20): those same routes returned 404 on https://tadber-plus.vercel.app while older routes returned 200, indicating stale deployment (code not pushed yet).
 - Small safe fixes in this session: fixed broken Arabic/encoding in app layout/dashboard/settings labels, removed BOM from `apps/web-admin/next.config.js`, updated `AGENTS.md` rules (SQL paths only; post-SQL audit/design review; push to tadberplus/main after verified completion), added `.gitignore` entries for tsbuildinfo/.tmp.
 - Remaining closure blockers (manual/runtime): authenticated end-to-end smoke on dev after applied SQL (POS shift/sale/mixed payment/partial return/Z-report/close, outbox offline+sync conflict handling, catalog image/upload/import dry-run+commit, inventory batches/alerts/count/transfer/adjustment/opening import), then update docs/checklist evidence, commit+push to `tadberplus/main`, and verify Vercel routes + core flows.
+
+### Slice 12 (2026-12-20, authenticated browser smoke) - P2 evidence closed, POS RPC still blocked
+- Account: عبدالرحمن / `frs.man1717@gmail.com`, tenant `نواة`, branch `نواة الكرامة`, Owner. Target: `https://tadber-plus.vercel.app/app`.
+- Count smoke COMPLETE:
+  - Session `96fea34a-a064-4c4c-b085-0c39bf1bea0f` line saved (expected 0, counted 118, note `SMOKE counted 118`).
+  - Submitted -> `submitted`, then approved -> `approved`; difference report shows 1 line / +118.
+  - Stock verified after approval: main warehouse 228, secondary 10 (previous main was 110 after opening 100 + adjustment 20 - transfer 10).
+  - Ledger verified: `adjustment` +118 at 20:27:54 with reference `inventory_count_increase:96fea34a`.
+  - Audit log verified: `inventory.count.create`, `inventory.count.line_upsert`, `inventory.count.submit`, `inventory.count.approve` all mapped to user `ac3b3f93`.
+- Batches page smoke READ-ONLY PASS: `/app/inventory/batches` loads, filters and table render; 0 batches exist. No UI/RPC path found in this slice to create a batch row (batch quantities are only updated by stock RPCs when a batch already exists). Marked as a functional gap to address later, not a runtime error.
+- Alerts page smoke READ-ONLY PASS: `/app/inventory/alerts` loads all three sections (low stock, negative stock, expiry within 30 days) with 0 alerts and no errors.
+- Translations smoke COMPLETE:
+  - Created an enabled override for English `noAccess`, reloaded and confirmed persistence (`نعم` + saved value), then deleted it via the UI confirm dialog and reloaded to confirm return to `افتراضي`.
+  - Audit log verified: `ui_translation.create` then `ui_translation.delete` for `aa5fa2a9`.
+- POS smoke still BLOCKED: opening a shift returns `insert or update on table "pos_shifts" violates foreign key constraint "pos_shifts_opened_by_fkey"` on deployed code, confirming the corrected `supabase/migrations/202612180002_p3_pos_rpcs_draft.sql` has not been re-applied after the latest code fixes. User must re-apply that draft manually and share Results/errors before shift/sale/return/Z-report/offline-outbox smoke can continue.
