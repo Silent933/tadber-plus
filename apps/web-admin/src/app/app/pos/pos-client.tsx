@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { openShiftAction, closeShiftAction, postSaleAction, createReturnAction, zReportAction } from "./actions";
 import { asMoney, errMsg, isOnline, newIdempotencyKey } from "./_lib";
 import { enqueueOutboxEvent, readOutbox } from "@/components/sync/outbox";
@@ -380,14 +380,17 @@ export function PosClient(props: {
 
 function ReturnLines({ invoiceId, values, onChange }: { invoiceId: string; values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
   const [lines, setLines] = useState<any[]>([]);
-  const [loadedFor, setLoadedFor] = useState("");
-  if (invoiceId && loadedFor !== invoiceId) {
-    setLoadedFor(invoiceId);
+  useEffect(() => {
+    let cancelled = false;
+    if (!invoiceId) { setLines([]); return; }
     void (async () => {
       const res = await fetch(`/api/pos/invoice-lines?invoice_id=${encodeURIComponent(invoiceId)}`);
-      if (res.ok) { const json = await res.json(); setLines(json.data || []); }
+      if (!res.ok || cancelled) return;
+      const json = await res.json();
+      if (!cancelled) setLines(json.data || []);
     })();
-  }
+    return () => { cancelled = true; };
+  }, [invoiceId]);
   return (
     <div style={{ marginTop: 12, overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
