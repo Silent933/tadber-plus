@@ -1,5 +1,6 @@
 ﻿import type { Metadata } from "next";
 import { SWRegister } from "@/components/sync/sw-register";
+import "./globals.css";
 
 export const metadata: Metadata = {
   title: "تَدبير | Tadber",

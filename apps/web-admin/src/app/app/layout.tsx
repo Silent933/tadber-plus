@@ -8,6 +8,7 @@ import { signOutAction } from "@/app/login/actions";
 import { Breadcrumbs } from "@/components/ui-client";
 import { SyncStatusBadge } from "@/components/sync/sync-status";
 import { buttonStyle } from "@/components/ui";
+import { MobileNavControls } from "@/components/mobile-nav-controls";
 
 type NavItem = { href: string; label: string };
 
@@ -62,8 +63,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div style={{ minHeight: "100vh", display: "grid", gridTemplateColumns: "240px 1fr" }}>
-      <aside style={{ background: "#173f2b", color: "#fff", padding: "18px 14px", display: "flex", flexDirection: "column", gap: 18 }}>
+    <div id="app-shell" className="app-shell">
+      <aside className="app-sidebar" style={{ background: "#173f2b", color: "#fff", padding: "18px 14px", display: "flex", flexDirection: "column", gap: 18 }}>
         <div>
           <Link href="/app" style={{ color: "#fff", fontSize: 22, fontWeight: 700, textDecoration: "none" }}>{t("appTitle")}</Link>
           <p style={{ margin: "4px 0 0", fontSize: 12, opacity: 0.75 }}>{ctx.tenant?.name_ar ?? ctx.profile.tenant_id}</p>
@@ -94,14 +95,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div style={{ minWidth: 0 }}>
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 22px", background: "#fff", borderBottom: "1px solid #e5e5e0" }}>
+      <div className="app-main-col">
+        <header className="app-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 22px", background: "#fff", borderBottom: "1px solid #e5e5e0" }}>
+          <MobileNavControls />
           <div style={{ fontWeight: 600 }}>
             {ctx.profile.full_name} <span style={{ color: "#666", fontWeight: 400 }}>({ctx.memberships.map((m) => m.role_name).join("، ") || "-"})</span>
           </div>
           <SyncStatusBadge />
         </header>
-        <main style={{ padding: "18px 22px 40px" }}>
+        <main className="app-content" style={{ padding: "18px 22px 40px" }}>
           <Breadcrumbs />
           {children}
         </main>
