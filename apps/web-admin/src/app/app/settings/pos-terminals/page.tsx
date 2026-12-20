@@ -13,11 +13,11 @@ export default async function PosTerminalsSettingsPage() {
     supabase.from("pos_terminals").select("id, code, name, branch_id, warehouse_id, is_active")
       .eq("tenant_id", ctx.profile.tenant_id).order("code", { ascending: true }),
     supabase.from("branches").select("id, name").eq("tenant_id", ctx.profile.tenant_id).order("name", { ascending: true }),
-    supabase.from("warehouses").select("id, name").eq("tenant_id", ctx.profile.tenant_id).order("name", { ascending: true })
+    supabase.from("warehouses").select("id, name_ar, name_en, code").eq("tenant_id", ctx.profile.tenant_id).order("name_ar", { ascending: true })
   ]);
 
   const branchNames = new Map((branchesRes.data ?? []).map((b: any) => [b.id, b.name]));
-  const warehouseNames = new Map((warehousesRes.data ?? []).map((w: any) => [w.id, w.name]));
+  const warehouseNames = new Map((warehousesRes.data ?? []).map((w: any) => [w.id, w.name_ar || w.name_en || w.code || w.id]));
   const warnings = [terminalsRes.error?.message, branchesRes.error?.message, warehousesRes.error?.message].filter(Boolean) as string[];
 
   return (
@@ -26,7 +26,10 @@ export default async function PosTerminalsSettingsPage() {
       <h1 style={{ marginBottom: 8 }}>طرفيات نقطة البيع</h1>
       <p style={{ marginTop: 0, color: "#666" }}>كل طرفية تمثل جهاز كاشير يمكنه فتح وردية وإصدار فواتير.</p>
       {warnings.length ? <p style={{ color: "#b42318", fontSize: 13 }}>تنبيهات تحميل البيانات: {warnings.join(" | ")}</p> : null}
-      <PosTerminalForm branches={(branchesRes.data ?? []) as any} warehouses={(warehousesRes.data ?? []) as any} />
+      <PosTerminalForm
+        branches={(branchesRes.data ?? []).map((b: any) => ({ id: b.id, name: b.name }))}
+        warehouses={(warehousesRes.data ?? []).map((w: any) => ({ id: w.id, name: w.name_ar || w.name_en || w.code || w.id }))}
+      />
       <section style={card}>
         <h2 style={h2}>الطرفيات المعرّفة</h2>
         <div style={{ overflowX: "auto" }}>

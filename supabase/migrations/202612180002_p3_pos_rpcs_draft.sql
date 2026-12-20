@@ -25,6 +25,7 @@ set search_path = public
 as $$
 declare
   v_tenant uuid := nullif(p->>'tenant_id','')::uuid;
+  v_user uuid := (select id from public.users where tenant_id = v_tenant and auth_user_id = auth.uid() limit 1);
   v_branch uuid := nullif(p->>'branch_id','')::uuid;
   v_terminal uuid := nullif(p->>'terminal_id','')::uuid;
   v_opening numeric(14,2) := coalesce(nullif(p->>'opening_cash','')::numeric, 0);
@@ -60,7 +61,7 @@ begin
   end if;
 
   insert into public.pos_shifts (tenant_id, branch_id, terminal_id, opened_by, opening_cash, status, note, open_idempotency_key)
-  values (v_tenant, v_branch, v_terminal, auth.uid(), v_opening, 'open', v_note, v_key)
+  values (v_tenant, v_branch, v_terminal, v_user, v_opening, 'open', v_note, v_key)
   returning * into v_result;
 
   return jsonb_build_object('status','created','shift_id',v_result.id,'shift',to_jsonb(v_result));
@@ -77,6 +78,7 @@ set search_path = public
 as $$
 declare
   v_tenant uuid := nullif(p->>'tenant_id','')::uuid;
+  v_user uuid := (select id from public.users where tenant_id = v_tenant and auth_user_id = auth.uid() limit 1);
   v_shift uuid := nullif(p->>'shift_id','')::uuid;
   v_closing numeric(14,2) := coalesce(nullif(p->>'closing_cash','')::numeric, 0);
   v_key text := nullif(p->>'idempotency_key','');
@@ -117,7 +119,7 @@ begin
     and method_id in (select id from public.payment_methods where tenant_id = v_tenant and type = 'cash');
 
   update public.pos_shifts
-  set status = 'closed', closed_at = now(), closed_by = auth.uid(),
+  set status = 'closed', closed_at = now(), closed_by = v_user,
       closing_cash = v_closing, expected_cash = v_expected,
       cash_difference = v_closing - v_expected,
       close_note = v_note, close_idempotency_key = v_key
@@ -138,6 +140,7 @@ set search_path = public
 as $$
 declare
   v_tenant uuid := nullif(p->>'tenant_id','')::uuid;
+  v_user uuid := (select id from public.users where tenant_id = v_tenant and auth_user_id = auth.uid() limit 1);
   v_branch uuid := nullif(p->>'branch_id','')::uuid;
   v_warehouse uuid := nullif(p->>'warehouse_id','')::uuid;
   v_shift uuid := nullif(p->>'shift_id','')::uuid;
@@ -206,7 +209,7 @@ begin
   ) values (
     v_tenant, v_branch, v_warehouse, v_shift, v_customer, v_local_no,
     coalesce(v_local_no, 'POS-' || upper(substr(gen_random_uuid()::text, 1, 8))),
-    'posted', v_currency, v_rate, v_note, v_key, 'pos', auth.uid()
+    'posted', v_currency, v_rate, v_note, v_key, 'pos', v_user
   ) returning id into v_invoice_id;
 
   for v_line in select value from jsonb_array_elements(v_lines) loop
@@ -261,7 +264,7 @@ begin
     ) values (
       v_tenant, v_branch, v_warehouse, v_variant, v_batch, 'out',
       v_qty, v_unit, v_qty * v_factor, v_currency, 'sales_invoice', v_invoice_id,
-      v_key || ':sale:' || v_line_no::text, now(), auth.uid()
+      v_key || ':sale:' || v_line_no::text, now(), v_user
     );
 
     insert into public.sales_invoice_lines (
@@ -294,7 +297,7 @@ begin
     ) values (
       v_tenant, v_branch, v_shift, v_invoice_id, v_method, v_method_name,
       'in', v_amount, v_currency, v_rate, nullif(v_pay->>'reference_no',''),
-      v_key || ':pay:' || (v_paid::text), auth.uid()
+      v_key || ':pay:' || (v_paid::text), v_user
     );
     v_paid := v_paid + v_amount;
   end loop;
@@ -324,6 +327,7 @@ set search_path = public
 as $$
 declare
   v_tenant uuid := nullif(p->>'tenant_id','')::uuid;
+  v_user uuid := (select id from public.users where tenant_id = v_tenant and auth_user_id = auth.uid() limit 1);
   v_invoice uuid := nullif(p->>'original_invoice_id','')::uuid;
   v_branch uuid;
   v_warehouse uuid;
@@ -373,7 +377,7 @@ begin
   ) values (
     v_tenant, v_branch, v_warehouse, v_shift, v_invoice,
     'RET-' || upper(substr(gen_random_uuid()::text, 1, 8)), 'posted',
-    v_reason, v_refund, v_currency, v_key, auth.uid()
+    v_reason, v_refund, v_currency, v_key, v_user
   ) returning id into v_return_id;
 
   for v_line in select value from jsonb_array_elements(v_lines) loop
@@ -412,7 +416,7 @@ begin
     ) values (
       v_tenant, v_branch, v_warehouse, v_invoice_line.variant_id, v_invoice_line.batch_id, 'return_in',
       v_qty, v_invoice_line.unit_id, v_qty, v_currency, 'sales_return', v_return_id,
-      v_key || ':return:' || v_line_no::text, now(), auth.uid()
+      v_key || ':return:' || v_line_no::text, now(), v_user
     );
 
     insert into public.sales_return_lines (
@@ -434,7 +438,7 @@ begin
       amount, currency_code, idempotency_key, created_by
     ) values (
       v_tenant, v_branch, v_shift, v_return_id, v_refund, 'out',
-      v_total, v_currency, v_key || ':refund', auth.uid()
+      v_total, v_currency, v_key || ':refund', v_user
     );
   end if;
 
@@ -452,6 +456,7 @@ set search_path = public
 as $$
 declare
   v_tenant uuid := nullif(p->>'tenant_id','')::uuid;
+  v_user uuid := (select id from public.users where tenant_id = v_tenant and auth_user_id = auth.uid() limit 1);
   v_events jsonb := coalesce(p->'events','[]'::jsonb);
   v_event jsonb;
   v_inserted int := 0;
@@ -491,6 +496,7 @@ set search_path = public
 as $$
 declare
   v_tenant uuid := nullif(p->>'tenant_id','')::uuid;
+  v_user uuid := (select id from public.users where tenant_id = v_tenant and auth_user_id = auth.uid() limit 1);
   v_shift uuid := nullif(p->>'shift_id','')::uuid;
   v_result jsonb;
 begin
