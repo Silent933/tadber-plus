@@ -257,7 +257,7 @@ export function PosClient(props: {
           <section style={box}>
             <h2 style={{ marginTop: 0, fontSize: 17 }}>الأصناف</h2>
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث بالاسم / باركود / SKU" style={{ ...input, marginBottom: 10 }} />
-            <div style={{ maxHeight: 420, overflowY: "auto" }}>
+            <div style={{ maxHeight: 420, overflow: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead><tr><th style={th}>الصنف</th><th style={th}>الباركود</th><th style={th}>السعر</th><th style={th} /></tr></thead>
                 <tbody>
@@ -277,26 +277,28 @@ export function PosClient(props: {
 
           <section style={box}>
             <h2 style={{ marginTop: 0, fontSize: 17 }}>السلة والدفع</h2>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr><th style={th}>الصنف</th><th style={th}>الكمية</th><th style={th}>السعر</th><th style={th}>الخصم</th><th style={th}>الضريبة</th><th style={th} /></tr></thead>
-              <tbody>
-                {cart.map((l, i) => (
-                  <tr key={`${l.variant.variant_id}-${i}`}>
-                    <td style={td}>{l.variant.product_name}</td>
-                    <td style={td}><input type="number" min="0.000001" step="0.001" value={l.qty} onChange={(e) => patchCart(i, { qty: Number(e.target.value) })} style={{ ...input, width: 70 }} /></td>
-                    <td style={td}><input type="number" min="0" step="0.01" value={l.unit_price} onChange={(e) => patchCart(i, { unit_price: Number(e.target.value) })} style={{ ...input, width: 80 }} /></td>
-                    <td style={td}><input type="number" min="0" step="0.01" value={l.discount} onChange={(e) => patchCart(i, { discount: Number(e.target.value) })} style={{ ...input, width: 70 }} /></td>
-                    <td style={td}><input type="number" min="0" step="0.01" value={l.tax} onChange={(e) => patchCart(i, { tax: Number(e.target.value) })} style={{ ...input, width: 70 }} /></td>
-                    <td style={td}><button type="button" onClick={() => setCart((prev) => prev.filter((_, j) => j !== i))} style={ghost}>×</button></td>
-                  </tr>
-                ))}
-                {!cart.length ? <tr><td style={td} colSpan={6}>السلة فارغة.</td></tr> : null}
-              </tbody>
-            </table>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr><th style={th}>الصنف</th><th style={th}>الكمية</th><th style={th}>السعر</th><th style={th}>الخصم</th><th style={th}>الضريبة</th><th style={th} /></tr></thead>
+                <tbody>
+                  {cart.map((l, i) => (
+                    <tr key={`${l.variant.variant_id}-${i}`}>
+                      <td style={td}>{l.variant.product_name}</td>
+                      <td style={td}><input type="number" min="0.000001" step="0.001" value={l.qty} onChange={(e) => patchCart(i, { qty: Number(e.target.value) })} style={{ ...input, width: 70 }} /></td>
+                      <td style={td}><input type="number" min="0" step="0.01" value={l.unit_price} onChange={(e) => patchCart(i, { unit_price: Number(e.target.value) })} style={{ ...input, width: 80 }} /></td>
+                      <td style={td}><input type="number" min="0" step="0.01" value={l.discount} onChange={(e) => patchCart(i, { discount: Number(e.target.value) })} style={{ ...input, width: 70 }} /></td>
+                      <td style={td}><input type="number" min="0" step="0.01" value={l.tax} onChange={(e) => patchCart(i, { tax: Number(e.target.value) })} style={{ ...input, width: 70 }} /></td>
+                      <td style={td}><button type="button" onClick={() => setCart((prev) => prev.filter((_, j) => j !== i))} style={ghost}>×</button></td>
+                    </tr>
+                  ))}
+                  {!cart.length ? <tr><td style={td} colSpan={6}>السلة فارغة.</td></tr> : null}
+                </tbody>
+              </table>
+            </div>
             <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
               <strong style={{ fontSize: 14 }}>الدفع المختلط</strong>
               {payments.map((p, i) => (
-                <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto auto", gap: 6 }}>
+                <div key={i} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,120px),1fr))", gap: 6 }}>
                   <select value={p.method_id} onChange={(e) => setPayments((prev) => prev.map((x, j) => j === i ? { ...x, method_id: e.target.value, method_name: props.paymentMethods.find((m) => m.id === e.target.value)?.name || x.method_name } : x))} style={input}>
                     {props.paymentMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select>
@@ -408,7 +410,7 @@ function ReturnLines({ invoiceId, values, onChange }: { invoiceId: string; value
 function Receipt({ data, onClose }: { data: any; onClose: () => void }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.4)", display: "grid", placeItems: "center", zIndex: 50 }}>
-      <div style={{ background: "#fff", borderRadius: 12, padding: 20, minWidth: 320, maxWidth: 480 }}>
+      <div style={{ background: "#fff", borderRadius: 12, padding: 20, width: "min(480px, calc(100vw - 24px))", maxHeight: "calc(100vh - 24px)", overflow: "auto" }}>
         <h3 style={{ marginTop: 0 }}>إيصال البيع</h3>
         <p style={{ fontSize: 12, color: "#666" }}>رقم الفاتورة: {data.result?.invoice_no || data.idempotency_key}</p>
         <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
