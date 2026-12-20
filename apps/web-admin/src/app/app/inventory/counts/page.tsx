@@ -3,15 +3,26 @@ import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
+import { Pager } from "@/components/pager";
 import { CreateCountForm, AddCountLineForm, SubmitCountButton, ApproveCountButton, CancelCountButton } from "./forms";
 
-export default async function InventoryCountsPage() {
+export default async function InventoryCountsPage({ searchParams }: { searchParams?: { status?: string; page?: string } }) {
   const ctx = await requireAuthedContext();
   if (!canManageSettings(ctx)) redirect('/app');
   const supabase = createClient();
+  const status = (searchParams?.status ?? '').trim();
+  const page = Math.max(1, Number(searchParams?.page) || 1);
+  const size = 20;
 
-  const [{ data: counts }, { data: warehouses }, { data: variants }, { data: products }, { data: lines }] = await Promise.all([
-    supabase.from('inventory_counts').select('id,warehouse_id,status,counted_at,created_at,notes').eq('tenant_id', ctx.profile.tenant_id).order('created_at', { ascending: false }).limit(50),
+  let countQuery = supabase.from('inventory_counts')
+    .select('id,warehouse_id,status,counted_at,created_at,notes', { count: 'exact' })
+    .eq('tenant_id', ctx.profile.tenant_id)
+    .order('created_at', { ascending: false })
+    .range((page - 1) * size, page * size - 1);
+  if (status) countQuery = countQuery.eq('status', status);
+
+  const [{ data: counts, count }, { data: warehouses }, { data: variants }, { data: products }, { data: lines }] = await Promise.all([
+    countQuery,
     supabase.from('warehouses').select('id,name_ar,code,is_active').eq('tenant_id', ctx.profile.tenant_id).order('is_default', { ascending: false }).order('name_ar', { ascending: true }).limit(200),
     supabase.from('product_variants').select('id,product_id,name_ar,sku,is_active').eq('tenant_id', ctx.profile.tenant_id).eq('is_active', true).order('created_at', { ascending: false }).limit(300),
     supabase.from('products').select('id,name_ar').eq('tenant_id', ctx.profile.tenant_id).limit(1000),
@@ -24,6 +35,8 @@ export default async function InventoryCountsPage() {
   const warehouseOptions = (warehouses ?? []).filter((w:any)=>w.is_active).map((w:any)=>({ id:w.id, label:`${w.name_ar}${w.code ? ` (${w.code})` : ''}` }));
   const linesByCount = new Map<string, any[]>();
   for (const l of (lines ?? []) as any[]) { const arr = linesByCount.get(l.count_id) ?? []; arr.push(l); linesByCount.set(l.count_id, arr); }
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / size));
+  const href = (p: number) => `/app/inventory/counts?status=${encodeURIComponent(status)}&page=${p}`;
 
   return (
     <main style={{ maxWidth: 1300, margin: '40px auto', padding: '0 20px' }}>
@@ -39,6 +52,18 @@ export default async function InventoryCountsPage() {
       <p style={{ marginTop: 0, color: '#666' }}>MVP: إنشاء جرد، إضافة سطور، تسليم، ثم اعتماد (RPC draft) لإنشاء فروقات المخزون.</p>
 
       {warehouseOptions.length ? <div style={{ marginBottom: 16 }}><CreateCountForm warehouses={warehouseOptions} /></div> : <p style={{ color: '#b42318' }}>أنشئ مستودعًا أولاً.</p>}
+
+      <form method="get" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <select name="status" defaultValue={status} style={input}>
+          <option value="">كل الحالات</option>
+          <option value="draft">مسودة</option>
+          <option value="in_progress">قيد الجرد</option>
+          <option value="submitted">مُسلّم</option>
+          <option value="approved">معتمد</option>
+          <option value="cancelled">ملغي</option>
+        </select>
+        <button style={btn}>تصفية</button>
+      </form>
 
       <div style={{ display:'grid', gap: 12 }}>
         {(counts ?? []).map((c:any) => {
@@ -78,9 +103,13 @@ export default async function InventoryCountsPage() {
         })}
         {!counts?.length ? <section style={card}>لا توجد جلسات جرد بعد.</section> : null}
       </div>
+      <Pager page={page} totalPages={totalPages} href={href} />
     </main>
   );
 }
+
+const input: React.CSSProperties = { border: '1px solid #ccc', borderRadius: 8, padding: '10px 12px', fontSize: 14, background: '#fff' };
+const btn: React.CSSProperties = { border: 0, borderRadius: 8, padding: '10px 14px', background: '#1f6f43', color: '#fff', cursor: 'pointer', fontSize: 14 };
 
 const card: React.CSSProperties = { background: '#fff', border: '1px solid #e5e5e0', borderRadius: 12, padding: 16 };
 const table: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 14 };

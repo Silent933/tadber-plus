@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import { SWRegister } from "@/components/sync/sw-register";
 
 export const metadata: Metadata = {

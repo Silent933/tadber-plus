@@ -1,8 +1,8 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import type { ReactNode } from "react";
 import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit } from "@/lib/guards";
-import { translate } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
+import { loadTenantTranslations, makeTranslator } from "@/lib/db-translations";
 import { setLocaleAction } from "@/app/app/locale-actions";
 import { signOutAction } from "@/app/login/actions";
 import { Breadcrumbs } from "@/components/ui-client";
@@ -14,7 +14,8 @@ type NavItem = { href: string; label: string };
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const ctx = await requireAuthedContext();
   const locale = getLocale();
-  const t = (key: string) => translate(locale, key);
+  const overrides = await loadTenantTranslations(ctx.profile.tenant_id, locale);
+  const t = makeTranslator(locale, overrides);
 
   const groups: { title: string; items: NavItem[] }[] = [
     { title: t("dashboard"), items: [{ href: "/app", label: t("dashboard") }] },
@@ -29,7 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             { href: "/app/catalog/categories", label: t("categories") },
             { href: "/app/catalog/units", label: t("units") },
             { href: "/app/catalog/price-lists", label: t("priceLists") },
-            { href: "/app/catalog/scale-barcode-rules", label: "باركود الميزان" }
+            { href: "/app/catalog/scale-barcode-rules", label: locale === "ar" ? "قواعد باركود الميزان" : "Scale barcode rules" }
           ]
         }]
       : []),
@@ -45,13 +46,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             { href: "/app/inventory/adjustments", label: t("adjustments") },
             { href: "/app/inventory/transfers", label: t("transfers") },
             { href: "/app/inventory/counts", label: t("counts") },
-            { href: "/app/inventory/batches", label: t("expiry") },
-            { href: "/app/inventory/alerts", label: "التنبيهات" }
+            { href: "/app/inventory/batches", label: locale === "ar" ? "الدفعات/الصلاحية" : "Batches/Expiry" },
+            { href: "/app/inventory/alerts", label: locale === "ar" ? "التنبيهات" : "Alerts" }
           ]
         }]
       : []),
     ...(canManageSettings(ctx)
-      ? [{ title: t("settings"), items: [{ href: "/app/settings", label: t("settings") }, { href: "/app/settings/translations", label: "الترجمات" }] }]
+      ? [{ title: t("settings"), items: [{ href: "/app/settings", label: t("settings") }, { href: "/app/settings/translations", label: locale === "ar" ? "الترجمات" : "Translations" }] }]
       : []),
     ...(canViewAudit(ctx) ? [{ title: t("audit"), items: [{ href: "/app/audit", label: t("audit") }] }] : [])
   ];

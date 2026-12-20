@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
 import { CurrencyCreateForm, ExchangeRateForm } from "./currency-forms";
+import { CurrencyRowActions, ExchangeRateRowActions } from "./currency-row-actions";
 
 export default async function CurrenciesSettingsPage() {
   const ctx = await requireAuthedContext();
@@ -43,15 +44,16 @@ export default async function CurrenciesSettingsPage() {
         <h2 style={h2}>العملات المفعلة</h2>
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الرمز</th><th style={th}>الاسم</th><th style={th}>رمز</th><th style={th}>كسور</th><th style={th}>أساسية</th><th style={th}>نشطة</th></tr></thead>
+            <thead><tr><th style={th}>الرمز</th><th style={th}>الاسم</th><th style={th}>رمز</th><th style={th}>كسور</th><th style={th}>أساسية</th><th style={th}>نشطة</th><th style={th}>إجراءات</th></tr></thead>
             <tbody>
               {(currencies ?? []).map((c) => (
                 <tr key={c.id}>
                   <td style={td}>{c.code}</td><td style={td}>{c.name}</td><td style={td}>{c.symbol ?? "-"}</td>
                   <td style={td}>{c.decimals}</td><td style={td}>{c.is_base ? "نعم" : ""}</td><td style={td}>{c.is_active ? "نعم" : "لا"}</td>
+                  <td style={td}><CurrencyRowActions currency={{ id: c.id, code: c.code, name: c.name, symbol: c.symbol, decimals: c.decimals, is_active: c.is_active, is_base: c.is_base }} /></td>
                 </tr>
               ))}
-              {!currencies?.length ? <tr><td style={td} colSpan={6}>لا توجد عملات بعد.</td></tr> : null}
+              {!currencies?.length ? <tr><td style={td} colSpan={7}>لا توجد عملات بعد.</td></tr> : null}
             </tbody>
           </table>
         </div>
@@ -61,12 +63,16 @@ export default async function CurrenciesSettingsPage() {
         <h2 style={h2}>آخر أسعار الصرف اليدوية</h2>
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>التاريخ</th><th style={th}>من</th><th style={th}>إلى</th><th style={th}>السعر</th><th style={th}>ملاحظة</th></tr></thead>
+            <thead><tr><th style={th}>التاريخ</th><th style={th}>من</th><th style={th}>إلى</th><th style={th}>السعر</th><th style={th}>ملاحظة</th><th style={th}>إجراءات</th></tr></thead>
             <tbody>
               {(rates ?? []).map((r) => (
-                <tr key={r.id}><td style={td}>{r.rate_date}</td><td style={td}>{r.base_currency_code}</td><td style={td}>{r.quote_currency_code}</td><td style={td}>{String(r.rate)}</td><td style={td}>{r.source_note ?? "-"}</td></tr>
+                <tr key={r.id}>
+                  <td style={td}>{r.rate_date}</td><td style={td}>{r.base_currency_code}</td><td style={td}>{r.quote_currency_code}</td>
+                  <td style={td}>{String(r.rate)}</td><td style={td}>{r.source_note ?? "-"}</td>
+                  <td style={td}><ExchangeRateRowActions rate={{ id: r.id, rate: r.rate, rate_date: r.rate_date, source_note: r.source_note }} /></td>
+                </tr>
               ))}
-              {!rates?.length ? <tr><td style={td} colSpan={5}>لا توجد أسعار صرف بعد.</td></tr> : null}
+              {!rates?.length ? <tr><td style={td} colSpan={6}>لا توجد أسعار صرف بعد.</td></tr> : null}
             </tbody>
           </table>
         </div>

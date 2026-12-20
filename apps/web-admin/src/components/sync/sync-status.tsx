@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { readOutbox } from "@/components/sync/outbox";
+import { markOutbox, readOutbox } from "@/components/sync/outbox";
 
 export function SyncStatusBadge() {
   const [online, setOnline] = useState(true);
@@ -29,8 +29,14 @@ export function SyncStatusBadge() {
     if (!online || syncing || pending === 0) return;
     setSyncing(true);
     try {
-      const response = await fetch("/api/pos/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
-      if (response.ok) setPending(readOutbox().filter((e) => e.status !== "synced").length);
+      const queued = readOutbox().filter((e) => e.status !== "synced");
+      const response = await fetch("/api/pos/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ events: queued }) });
+      if (response.ok) {
+        markOutbox(queued.map((e) => e.id), "synced");
+      } else {
+        markOutbox(queued.map((e) => e.id), "error", `sync failed (${response.status})`);
+      }
+      setPending(readOutbox().filter((e) => e.status !== "synced").length);
     } finally {
       setSyncing(false);
     }

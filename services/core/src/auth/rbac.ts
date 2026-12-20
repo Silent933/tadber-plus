@@ -22,6 +22,7 @@ export function canImportCatalog(ctx: RequestContext): boolean { return isAnonym
 export function canManageInventory(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, MANAGE_INVENTORY_ROLES); }
 export function canApproveInventory(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, APPROVE_ROLES); }
 export function canOverrideNegativeStock(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager"]); }
+export function canUsePos(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager", "Cashier", "Sales"]); }
 
 // Backward-compatible names used by earlier scaffold files
 export function canReadCatalog(ctx: RequestContext): boolean { return canRead(ctx); }

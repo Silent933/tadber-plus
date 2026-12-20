@@ -43,3 +43,8 @@ export function markOutbox(ids: string[], status: "synced" | "error", error?: st
 export function clearSyncedOutbox() {
   writeOutbox(readOutbox().filter((e) => e.status !== "synced"));
 }
+
+export function removeOutboxIds(ids: string[]) {
+  const idSet = new Set(ids);
+  writeOutbox(readOutbox().filter((e) => !idSet.has(e.id)));
+}

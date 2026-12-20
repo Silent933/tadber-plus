@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
 import { SequenceForm } from "./sequence-form";
+import { RowActions } from "@/components/row-actions";
 
 export default async function SequencesSettingsPage() {
   const ctx = await requireAuthedContext();
@@ -34,7 +35,7 @@ export default async function SequencesSettingsPage() {
         <h2 style={h2}>السلاسل الحالية</h2>
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>المستند</th><th style={th}>الفرع</th><th style={th}>البادئة</th><th style={th}>Padding</th><th style={th}>التالي</th><th style={th}>إعادة الترقيم</th></tr></thead>
+            <thead><tr><th style={th}>المستند</th><th style={th}>الفرع</th><th style={th}>البادئة</th><th style={th}>Padding</th><th style={th}>التالي</th><th style={th}>إعادة الترقيم</th><th style={th}>إجراءات</th></tr></thead>
             <tbody>
               {(sequences ?? []).map((s) => (
                 <tr key={s.id}>
@@ -44,9 +45,10 @@ export default async function SequencesSettingsPage() {
                   <td style={td}>{s.padding}</td>
                   <td style={td}>{s.next_number}</td>
                   <td style={td}>{s.reset_policy}</td>
+                  <td style={td}><RowActions table="sequences" id={s.id} row={s} fields={[{ name: "prefix", label: "البادئة" }, { name: "next_number", label: "الرقم التالي", type: "number" }, { name: "padding", label: "Padding", type: "number" }, { name: "reset_policy", label: "إعادة الترقيم" }]} activeField="" /></td>
                 </tr>
               ))}
-              {!sequences?.length ? <tr><td style={td} colSpan={6}>لا توجد سلاسل ترقيم بعد.</td></tr> : null}
+              {!sequences?.length ? <tr><td style={td} colSpan={7}>لا توجد سلاسل ترقيم بعد.</td></tr> : null}
             </tbody>
           </table>
         </div>

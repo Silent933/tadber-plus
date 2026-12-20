@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
 import { PaymentMethodForm } from "./payment-method-form";
+import { RowActions } from "@/components/row-actions";
 
 export default async function PaymentMethodsSettingsPage() {
   const ctx = await requireAuthedContext();
@@ -24,10 +25,10 @@ export default async function PaymentMethodsSettingsPage() {
         <h2 style={h2}>طرق الدفع المعرفة</h2>
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الاسم</th><th style={th}>النوع</th><th style={th}>مفعلة</th></tr></thead>
+            <thead><tr><th style={th}>الاسم</th><th style={th}>النوع</th><th style={th}>مفعلة</th><th style={th}>إجراءات</th></tr></thead>
             <tbody>
-              {(methods ?? []).map((m) => (<tr key={m.id}><td style={td}>{m.name}</td><td style={td}>{m.type}</td><td style={td}>{m.is_active ? "نعم" : "لا"}</td></tr>))}
-              {!methods?.length ? <tr><td style={td} colSpan={3}>لا توجد طرق دفع بعد.</td></tr> : null}
+              {(methods ?? []).map((m) => (<tr key={m.id}><td style={td}>{m.name}</td><td style={td}>{m.type}</td><td style={td}>{m.is_active ? "نعم" : "لا"}</td><td style={td}><RowActions table="payment_methods" id={m.id} row={m} fields={[{ name: "name", label: "الاسم" }, { name: "type", label: "النوع" }, { name: "config_json", label: "إعدادات JSON", type: "json" }]} /></td></tr>))}
+              {!methods?.length ? <tr><td style={td} colSpan={4}>لا توجد طرق دفع بعد.</td></tr> : null}
             </tbody>
           </table>
         </div>

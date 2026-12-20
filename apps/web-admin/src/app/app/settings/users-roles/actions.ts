@@ -29,6 +29,46 @@ export async function createRoleAction(_prev: UsersRolesActionState, formData: F
   return { success: "تم إنشاء الدور." };
 }
 
+export async function createUserAction(_prev: UsersRolesActionState, formData: FormData): Promise<UsersRolesActionState> {
+  const ctx = await requireAuthedContext();
+  if (!canManageUsersRoles(ctx)) return { error: "غير مصرح." };
+  const fullName = text(formData.get("full_name"));
+  const email = text(formData.get("email"));
+  const phone = text(formData.get("phone"));
+  const branchId = text(formData.get("default_branch_id"));
+  if (!fullName) return { error: "الاسم مطلوب." };
+  const supabase = createClient();
+  const { data, error } = await supabase.from("users").insert({
+    tenant_id: ctx.profile.tenant_id,
+    full_name: fullName,
+    email: email || null,
+    phone: phone || null,
+    default_branch_id: branchId || null,
+    status: "active",
+  }).select("id, full_name, email, status").single();
+  if (error) return { error: error.message };
+  await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "user.create", entityType: "user", entityId: data.id, after: data });
+  revalidatePath("/app/settings/users-roles");
+  return { success: "تم إنشاء المستخدم (ربط تسجيل الدخول يتم عبر Supabase Auth)." };
+}
+
+export async function unassignRoleAction(formData: FormData): Promise<void> {
+  const ctx = await requireAuthedContext();
+  if (!canManageUsersRoles(ctx)) return;
+  const userId = text(formData.get("user_id"));
+  const roleId = text(formData.get("role_id"));
+  const branchId = text(formData.get("branch_id"));
+  if (!userId || !roleId) return;
+  const supabase = createClient();
+  let query = supabase.from("user_roles").delete().eq("user_id", userId).eq("role_id", roleId);
+  if (branchId) query = query.eq("branch_id", branchId);
+  else query = query.is("branch_id", null);
+  const { error } = await query;
+  if (error) return;
+  await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "user_role.unassign", entityType: "user_role", entityId: userId, after: { user_id: userId, role_id: roleId, branch_id: branchId || null } });
+  revalidatePath("/app/settings/users-roles");
+}
+
 export async function assignRoleAction(_prev: UsersRolesActionState, formData: FormData): Promise<UsersRolesActionState> {
   const ctx = await requireAuthedContext();
   if (!canManageUsersRoles(ctx)) return { error: "غير مصرح." };

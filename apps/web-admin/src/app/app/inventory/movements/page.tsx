@@ -2,24 +2,27 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
+import { Pager } from "@/components/pager";
 
-export default async function InventoryMovementsPage({ searchParams }: { searchParams?: { warehouse_id?: string; movement_type?: string } }) {
+export default async function InventoryMovementsPage({ searchParams }: { searchParams?: { warehouse_id?: string; movement_type?: string; page?: string } }) {
   const ctx = await requireAuthedContext();
   if (!canManageSettings(ctx)) redirect("/app");
   const supabase = createClient();
   const warehouseId = (searchParams?.warehouse_id || "").trim();
   const movementType = (searchParams?.movement_type || "").trim();
+  const page = Math.max(1, Number(searchParams?.page) || 1);
+  const size = 50;
 
   let q = supabase
     .from("stock_movements")
-    .select("id,warehouse_id,variant_id,movement_type,qty,qty_in_base,unit_cost,reference_type,reference_id,occurred_at,note,created_at")
+    .select("id,warehouse_id,variant_id,movement_type,qty,qty_in_base,unit_cost,reference_type,reference_id,occurred_at,note,created_at", { count: "exact" })
     .eq("tenant_id", ctx.profile.tenant_id)
     .order("occurred_at", { ascending: false })
-    .limit(200);
+    .range((page - 1) * size, page * size - 1);
   if (warehouseId) q = q.eq("warehouse_id", warehouseId);
   if (movementType) q = q.eq("movement_type", movementType);
 
-  const [{ data: movements }, { data: warehouses }, { data: variants }, { data: products }] = await Promise.all([
+  const [{ data: movements, count }, { data: warehouses }, { data: variants }, { data: products }] = await Promise.all([
     q,
     supabase.from("warehouses").select("id,name_ar,code").eq("tenant_id", ctx.profile.tenant_id),
     supabase.from("product_variants").select("id,product_id,name_ar,sku").eq("tenant_id", ctx.profile.tenant_id).limit(1000),
@@ -29,6 +32,8 @@ export default async function InventoryMovementsPage({ searchParams }: { searchP
   const whById = new Map((warehouses ?? []).map((w) => [w.id, w]));
   const prodById = new Map((products ?? []).map((p) => [p.id, p]));
   const variantById = new Map((variants ?? []).map((v) => [v.id, { ...v, product: v.product_id ? prodById.get(v.product_id) ?? null : null }]));
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / size));
+  const href = (p: number) => `/app/inventory/movements?warehouse_id=${encodeURIComponent(warehouseId)}&movement_type=${encodeURIComponent(movementType)}&page=${p}`;
 
   return (
     <main style={{ maxWidth: 1300, margin: "40px auto", padding: "0 20px" }}>
@@ -102,6 +107,7 @@ export default async function InventoryMovementsPage({ searchParams }: { searchP
             </tbody>
           </table>
         </div>
+        <Pager page={page} totalPages={totalPages} href={href} />
       </section>
     </main>
   );

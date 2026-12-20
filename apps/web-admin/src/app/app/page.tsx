@@ -1,9 +1,9 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/auth";
 import { hasPublicSupabaseEnv } from "@/lib/env";
 import { signOutAction } from "@/app/login/actions";
-import { canManageSettings } from "@/lib/guards";
+import { canManageSettings, canUsePos, canViewAudit } from "@/lib/guards";
 
 export default async function AppPage() {
   if (!hasPublicSupabaseEnv()) redirect("/login");
@@ -12,11 +12,11 @@ export default async function AppPage() {
   if (!ctx.profile) redirect("/onboarding");
 
   return (
-    <main style={{ maxWidth: 980, margin: "40px auto", padding: "0 20px" }}>
+    <main style={{ maxWidth: 1100, margin: "40px auto", padding: "0 20px" }}>
       <header style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", marginBottom: 20 }}>
         <div>
           <h1 style={{ margin: 0 }}>لوحة تدبير</h1>
-          <p style={{ margin: "6px 0 0", color: "#666" }}>P1 foundation جاهز + بدء شريحة P2 (الكتالوج/المخزون) كواجهات إدارية أولية.</p>
+          <p style={{ margin: "6px 0 0", color: "#666" }}>ملخص الجلسة والوصول السريع للوحدات الجاهزة (P1/P2/P3 POS).</p>
         </div>
         <form action={signOutAction}>
           <button type="submit" style={btnStyle}>تسجيل الخروج</button>
@@ -30,29 +30,33 @@ export default async function AppPage() {
         <p><strong>الأدوار:</strong> {ctx.memberships.map((m) => m.role_name).join("، ") || "لا يوجد"}</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Link href="/me" style={linkBtnStyle}>صفحة /me</Link>
+          {canUsePos(ctx) ? <Link href="/app/pos" style={linkBtnStyle}>نقطة البيع</Link> : null}
           {canManageSettings(ctx) ? <Link href="/app/settings" style={linkBtnStyle}>إعدادات النظام</Link> : null}
-          {canManageSettings(ctx) ? <Link href="/app/audit" style={secondaryLinkBtnStyle}>سجل التدقيق</Link> : null}
+          {canViewAudit(ctx) ? <Link href="/app/audit" style={secondaryLinkBtnStyle}>سجل التدقيق</Link> : null}
         </div>
       </section>
 
       {canManageSettings(ctx) ? (
         <section style={{ ...cardStyle, marginTop: 16 }}>
-          <h2 style={{ marginTop: 0 }}>P2 - الكتالوج والمخزون (شريحة 1)</h2>
-          <p style={{ marginTop: 0, color: "#666" }}>شاشات أساسية للكتالوج/المخزون. تتطلب تطبيق P2 schema + RLS policies على Supabase.</p>
+          <h2 style={{ marginTop: 0 }}>الكتالوج والمخزون</h2>
+          <p style={{ marginTop: 0, color: "#666" }}>الوصول السريع لشاشات P2. (تتطلب تطبيق مسودات SQL على البيئة المستهدفة).</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <Link href="/app/catalog/products" style={secondaryLinkBtnStyle}>المنتجات</Link>
             <Link href="/app/catalog/categories" style={secondaryLinkBtnStyle}>التصنيفات</Link>
             <Link href="/app/catalog/units" style={secondaryLinkBtnStyle}>الوحدات</Link>
             <Link href="/app/catalog/price-lists" style={secondaryLinkBtnStyle}>قوائم الأسعار</Link>
-            <Link href="/app/catalog/products" style={secondaryLinkBtnStyle}>المنتجات</Link>
+            <Link href="/app/catalog/import" style={secondaryLinkBtnStyle}>استيراد CSV</Link>
+            <Link href="/app/catalog/scale-barcode-rules" style={secondaryLinkBtnStyle}>باركود الميزان</Link>
             <Link href="/app/inventory/warehouses" style={secondaryLinkBtnStyle}>المستودعات</Link>
             <Link href="/app/inventory/stock-items" style={secondaryLinkBtnStyle}>أرصدة الأصناف</Link>
             <Link href="/app/inventory/movements" style={secondaryLinkBtnStyle}>حركات المخزون</Link>
             <Link href="/app/inventory/opening-balance" style={secondaryLinkBtnStyle}>الرصيد الافتتاحي</Link>
-            <Link href="/app/inventory/opening-stock-import" style={secondaryLinkBtnStyle}>استيراد رصيد افتتاحي (CSV)</Link>
+            <Link href="/app/inventory/opening-stock-import" style={secondaryLinkBtnStyle}>استيراد افتتاحي CSV</Link>
             <Link href="/app/inventory/adjustments" style={secondaryLinkBtnStyle}>تسوية مخزون</Link>
-            <Link href="/app/inventory/transfers" style={secondaryLinkBtnStyle}>تحويلات المخزون</Link>
-            <Link href="/app/inventory/counts" style={secondaryLinkBtnStyle}>جرد المخزون</Link>
-            <Link href="/app/inventory/damage-expiry" style={secondaryLinkBtnStyle}>تالف / منتهي الصلاحية</Link>
+            <Link href="/app/inventory/transfers" style={secondaryLinkBtnStyle}>التحويلات</Link>
+            <Link href="/app/inventory/counts" style={secondaryLinkBtnStyle}>الجرد</Link>
+            <Link href="/app/inventory/batches" style={secondaryLinkBtnStyle}>الدفعات/الصلاحية</Link>
+            <Link href="/app/inventory/alerts" style={secondaryLinkBtnStyle}>تنبيهات المخزون</Link>
           </div>
         </section>
       ) : null}

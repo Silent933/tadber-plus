@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
 import { TaxCreateForm } from "./tax-form";
+import { RowActions } from "@/components/row-actions";
 
 export default async function TaxesSettingsPage() {
   const ctx = await requireAuthedContext();
@@ -24,7 +25,7 @@ export default async function TaxesSettingsPage() {
         <h2 style={h2}>الضرائب المعرفة</h2>
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الاسم</th><th style={th}>النوع</th><th style={th}>القيمة</th><th style={th}>شامل</th><th style={th}>مفعلة</th><th style={th}>النطاق</th></tr></thead>
+            <thead><tr><th style={th}>الاسم</th><th style={th}>النوع</th><th style={th}>القيمة</th><th style={th}>شامل</th><th style={th}>مفعلة</th><th style={th}>النطاق</th><th style={th}>إجراءات</th></tr></thead>
             <tbody>
               {(taxes ?? []).map((t) => (
                 <tr key={t.id}>
@@ -34,9 +35,10 @@ export default async function TaxesSettingsPage() {
                   <td style={td}>{t.is_inclusive ? "نعم" : "لا"}</td>
                   <td style={td}>{t.is_active ? "نعم" : "لا"}</td>
                   <td style={td}>{t.applies_to}</td>
+                  <td style={td}><RowActions table="taxes" id={t.id} row={t} fields={[{ name: "name", label: "الاسم" }, { name: "rate_type", label: "النوع" }, { name: "rate_value", label: "القيمة", type: "number" }, { name: "is_inclusive", label: "شامل", type: "checkbox" }, { name: "applies_to", label: "النطاق" }]} /></td>
                 </tr>
               ))}
-              {!taxes?.length ? <tr><td style={td} colSpan={6}>لا توجد ضرائب معرفة (وهذا الوضع الافتراضي).</td></tr> : null}
+              {!taxes?.length ? <tr><td style={td} colSpan={7}>لا توجد ضرائب معرفة (وهذا الوضع الافتراضي).</td></tr> : null}
             </tbody>
           </table>
         </div>

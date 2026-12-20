@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAuthedContext, canManageSettings, canManageUsersRoles } from "@/lib/guards";
 
@@ -14,6 +14,7 @@ export default async function SettingsPage() {
     ...(canManageUsersRoles(ctx)
       ? [{ href: "/app/settings/users-roles", title: "المستخدمون والأدوار", desc: "إنشاء أدوار وربط المستخدمين بالأدوار والفروع." }]
       : []),
+    { href: "/app/settings/translations", title: "ترجمات الواجهة", desc: "تعديل نصوص الواجهة العربية/الإنجليزية." },
     { href: "/app/audit", title: "سجل التدقيق", desc: "عرض آخر العمليات الحساسة للمراجعة." }
   ];
 
@@ -21,7 +22,7 @@ export default async function SettingsPage() {
     <main style={{ maxWidth: 980, margin: "40px auto", padding: "0 20px" }}>
       <div style={{ marginBottom: 16 }}><Link href="/app" style={{ color: "#1f6f43" }}>← الرجوع للوحة</Link></div>
       <h1 style={{ marginBottom: 8 }}>إعدادات النظام</h1>
-      <p style={{ marginTop: 0, color: "#666" }}>P1: إعدادات الشركة/الفرع/المستخدمين + سجل تدقيق أساسي.</p>
+      <p style={{ marginTop: 0, color: "#666" }}>إعدادات الشركة/الفروع/المستخدمين والإعدادات المالية.</p>
       <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
         {cards.map((c) => (
           <Link key={c.href} href={c.href} style={cardStyle}>

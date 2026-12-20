@@ -1,7 +1,7 @@
 "use client";
 import { useFormState, useFormStatus } from "react-dom";
 import type { ActionState } from "./actions";
-import { createInventoryCountAction, addCountLineAction, submitCountAction, approveCountAction, cancelCountAction } from "./actions";
+import { createInventoryCountAction, addCountLineAction, submitCountAction, approveCountAction, cancelCountAction, fillExpectedQtyAction } from "./actions";
 
 const initial: ActionState = {};
 function Btn({ label }: { label: string }) { const { pending } = useFormStatus(); return <button disabled={pending} style={btn}>{pending ? '...' : label}</button>; }
@@ -38,6 +38,15 @@ export function AddCountLineForm({ countId, variants }: { countId: string; varia
       <button style={smallBtn}>حفظ/تحديث سطر</button>
     </form>
   );
+}
+
+export function FillExpectedButton({ countId }: { countId: string }) {
+  const [state, action] = useFormState(fillExpectedQtyAction, initial);
+  return <form action={action} style={{display:'grid',gap:4}}><input type="hidden" name="count_id" value={countId} /><button style={smallBtn}>تعبئة الكميات المتوقعة من الرصيد</button>{state.error?<span style={err}>{state.error}</span>:null}{state.success?<span style={ok}>{state.success}</span>:null}</form>;
+}
+
+export function PrintCountButton({ countId }: { countId: string }) {
+  return <a href={`/app/inventory/counts/${countId}/print`} target="_blank" rel="noreferrer" style={{ ...smallBtn, textDecoration: 'none', display: 'inline-block' }}>تقرير الفروقات / طباعة</a>;
 }
 
 export function SubmitCountButton({ countId }: { countId: string }) {

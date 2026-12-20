@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
-import { AddCountLineForm, SubmitCountButton, ApproveCountButton, CancelCountButton } from "../forms";
+import { FillExpectedButton, PrintCountButton, SubmitCountButton, ApproveCountButton, CancelCountButton } from "../forms";
+import { CountScanEntry } from "../count-scan-entry";
 
 export default async function InventoryCountDetailPage({ params }: { params: { id: string } }) {
   const ctx = await requireAuthedContext();
@@ -20,13 +21,14 @@ export default async function InventoryCountDetailPage({ params }: { params: { i
     .maybeSingle();
   if (!count) notFound();
 
-  const [{ data: warehouse }, { data: lines }, { data: variants }, { data: products }, { data: units }, { data: batches }] = await Promise.all([
+  const [{ data: warehouse }, { data: lines }, { data: variants }, { data: products }, { data: units }, { data: batches }, { data: barcodes }] = await Promise.all([
     supabase.from("warehouses").select("id,name_ar,code").eq("tenant_id", tenantId).eq("id", count.warehouse_id).maybeSingle(),
     supabase.from("inventory_count_lines").select("id,variant_id,batch_id,expected_qty,counted_qty,difference_qty,unit_id,note,created_at").eq("tenant_id", tenantId).eq("count_id", countId).order("created_at", { ascending: true }).limit(1000),
-    supabase.from("product_variants").select("id,product_id,name_ar,name_en,sku,is_active").eq("tenant_id", tenantId).eq("is_active", true).order("created_at", { ascending: false }).limit(300),
-    supabase.from("products").select("id,name_ar,name_en").eq("tenant_id", tenantId).limit(1000),
+    supabase.from("product_variants").select("id,product_id,name_ar,name_en,sku,is_active").eq("tenant_id", tenantId).eq("is_active", true).order("created_at", { ascending: false }).limit(1000),
+    supabase.from("products").select("id,name_ar,name_en").eq("tenant_id", tenantId).limit(2000),
     supabase.from("units").select("id,name_ar,code").eq("tenant_id", tenantId).limit(300),
     supabase.from("stock_batches").select("id,batch_no,variant_id").eq("tenant_id", tenantId).limit(500),
+    supabase.from("product_barcodes").select("barcode,variant_id").eq("tenant_id", tenantId).limit(3000),
   ]);
 
   const prodMap = new Map((products ?? []).map((p: any) => [p.id, p.name_ar || p.name_en || p.id.slice(0, 8)]));
@@ -40,6 +42,11 @@ export default async function InventoryCountDetailPage({ params }: { params: { i
     return `${productName || ""}${v.name_ar || v.name_en ? ` - ${v.name_ar || v.name_en}` : ""}${v.sku ? ` [${v.sku}]` : ""}`.trim() || id.slice(0, 8);
   };
   const variantOptions = (variants ?? []).map((v: any) => ({ id: v.id, label: variantLabel(v.id) }));
+  const expectedByVariant = new Map<string, number>((lines ?? []).map((l: any) => [l.variant_id, Number(l.expected_qty ?? 0)]));
+  const barcodeMap: Record<string, string> = {};
+  for (const b of barcodes ?? []) if (b.barcode && b.variant_id) barcodeMap[b.barcode.trim()] = b.variant_id;
+  const varianceLines = (lines ?? []).filter((l: any) => Number(l.difference_qty ?? 0) !== 0);
+  const varianceTotal = varianceLines.reduce((sum: number, l: any) => sum + Number(l.difference_qty ?? 0), 0);
   const locked = ["approved", "cancelled"].includes(String(count.status));
 
   return (
@@ -63,11 +70,16 @@ export default async function InventoryCountDetailPage({ params }: { params: { i
       <section style={card}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {!["approved", "cancelled", "submitted"].includes(String(count.status)) ? <SubmitCountButton countId={count.id} /> : null}
+          {!locked ? <FillExpectedButton countId={count.id} /> : null}
           {!locked ? <ApproveCountButton countId={count.id} idempotencyKey={randomUUID()} /> : null}
           {!locked ? <CancelCountButton countId={count.id} /> : null}
+          <PrintCountButton countId={count.id} />
         </div>
+        <p style={{ color: "#666", fontSize: 12, marginBottom: 0 }}>
+          سطور بفروقات: {varianceLines.length} | إجمالي الفرق: {varianceTotal.toFixed(3)}
+        </p>
         {!locked && variantOptions.length ? (
-          <div style={{ marginTop: 12 }}><AddCountLineForm countId={count.id} variants={variantOptions} /></div>
+          <div style={{ marginTop: 12 }}><CountScanEntry countId={count.id} options={variantOptions.map((v) => ({ ...v, expected: expectedByVariant.get(v.id) ?? 0 }))} barcodeMap={barcodeMap} /></div>
         ) : null}
       </section>
 

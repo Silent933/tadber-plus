@@ -1,4 +1,4 @@
-﻿"use server";
+"use server";
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -9,22 +9,61 @@ export type ActionState = { error?: string; success?: string; details?: string }
 function t(v: FormDataEntryValue | null) { return typeof v === "string" ? v.trim() : ""; }
 function n(v: FormDataEntryValue | null) { const s = t(v); return s ? Number(s) : NaN; }
 
+type TransferLineInput = { variant_id: string; qty: number; note?: string | null };
+
+function parseLines(formData: FormData): TransferLineInput[] {
+  const raw = t(formData.get("lines_json"));
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map((l: any) => ({
+          variant_id: String(l?.variant_id ?? "").trim(),
+          qty: Number(l?.qty),
+          note: typeof l?.note === "string" && l.note.trim() ? l.note.trim() : null,
+        }));
+      }
+    } catch {
+      // fall back to single-line fields
+    }
+  }
+  const variantId = t(formData.get("variant_id"));
+  const qty = n(formData.get("qty"));
+  const note = t(formData.get("line_note")) || null;
+  return [{ variant_id: variantId, qty, note }];
+}
+
+function revalidate(transferId?: string) {
+  revalidatePath("/app/inventory/transfers");
+  if (transferId) revalidatePath(`/app/inventory/transfers/${transferId}`);
+}
+
 export async function createTransferAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const ctx = await requireAuthedContext();
   if (!canManageSettings(ctx)) return { error: "غير مصرح." };
 
   const fromWarehouseId = t(formData.get("from_warehouse_id"));
   const toWarehouseId = t(formData.get("to_warehouse_id"));
-  const variantId = t(formData.get("variant_id"));
-  const qty = n(formData.get("qty"));
   const referenceNo = t(formData.get("reference_no")) || null;
   const notes = t(formData.get("notes")) || null;
-  if (!fromWarehouseId || !toWarehouseId || !variantId) return { error: "بيانات التحويل غير مكتملة." };
+  if (!fromWarehouseId || !toWarehouseId) return { error: "بيانات التحويل غير مكتملة." };
   if (fromWarehouseId === toWarehouseId) return { error: "لا يمكن التحويل إلى نفس المستودع." };
-  if (!Number.isFinite(qty) || qty <= 0) return { error: "الكمية يجب أن تكون أكبر من 0." };
+
+  const lines = parseLines(formData).filter((l) => l.variant_id || Number.isFinite(l.qty) || l.note);
+  if (lines.length === 0) return { error: "أضف سطرًا واحدًا على الأقل." };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.variant_id) return { error: `سطر ${i + 1}: الصنف مطلوب.` };
+    if (!Number.isFinite(line.qty) || line.qty <= 0) return { error: `سطر ${i + 1}: الكمية يجب أن تكون أكبر من 0.` };
+  }
+  const seen = new Set<string>();
+  for (const line of lines) {
+    if (seen.has(line.variant_id)) return { error: "لا يمكن تكرار نفس الصنف في أكثر من سطر. عدّل الكمية أو احذف السطر المكرر." };
+    seen.add(line.variant_id);
+  }
 
   const supabase = createClient();
-  // Atomic create via RPC (draft): header + lines in one transaction.
+  // Atomic create via RPC: header + lines in one transaction.
   const { data, error } = await supabase.rpc("inventory_create_transfer", {
     p: {
       tenant_id: ctx.profile.tenant_id,
@@ -33,7 +72,7 @@ export async function createTransferAction(_prev: ActionState, formData: FormDat
       reference_no: referenceNo,
       notes,
       status: "draft",
-      lines: [{ variant_id: variantId, qty, qty_in_base: qty }],
+      lines: lines.map((line) => ({ variant_id: line.variant_id, qty: line.qty, qty_in_base: line.qty, note: line.note ?? null })),
     },
   });
   if (error) return { error: error.message };
@@ -49,8 +88,8 @@ export async function createTransferAction(_prev: ActionState, formData: FormDat
     after: result,
   });
 
-  revalidatePath("/app/inventory/transfers");
-  return { success: "تم إنشاء تحويل المخزون.", details: transfer?.id ? `transfer=${transfer.id}` : undefined };
+  revalidate();
+  return { success: "تم إنشاء تحويل المخزون (مسودة).", details: transfer?.id ? `transfer=${transfer.id}` : undefined };
 }
 
 export async function submitTransferAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -88,7 +127,7 @@ export async function submitTransferAction(_prev: ActionState, formData: FormDat
     before,
     after: data,
   });
-  revalidatePath("/app/inventory/transfers");
+  revalidate(transferId);
   return { success: "تم تسليم التحويل (قيد النقل)." };
 }
 
@@ -116,7 +155,7 @@ export async function completeTransferAction(_prev: ActionState, formData: FormD
     after: result,
   });
 
-  revalidatePath("/app/inventory/transfers");
+  revalidate(transferId);
   revalidatePath("/app/inventory/stock-items");
   revalidatePath("/app/inventory/movements");
   return { success: "تم إكمال التحويل وتحديث المخزون.", details: `transfer=${transferId}` };
@@ -158,6 +197,6 @@ export async function cancelTransferAction(_prev: ActionState, formData: FormDat
     before,
     after: data,
   });
-  revalidatePath("/app/inventory/transfers");
+  revalidate(transferId);
   return { success: "تم إلغاء التحويل." };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormState, useFormStatus } from "react-dom";
-import { assignRoleAction, createRoleAction, type UsersRolesActionState } from "./actions";
+import { assignRoleAction, createRoleAction, createUserAction, type UsersRolesActionState } from "./actions";
 
 const initial: UsersRolesActionState = {};
 function Submit({ label }: { label: string }) {
@@ -19,6 +19,27 @@ export function CreateRoleForm() {
       {state.error ? <p style={err}>{state.error}</p> : null}
       {state.success ? <p style={ok}>{state.success}</p> : null}
       <Submit label="حفظ الدور" />
+    </form>
+  );
+}
+
+export function CreateUserForm({ branches }: { branches: Array<{ id: string; name: string }> }) {
+  const [state, action] = useFormState(createUserAction, initial);
+  return (
+    <form action={action} style={card}>
+      <h2 style={h2}>إنشاء مستخدم</h2>
+      <label style={label}>الاسم الكامل<input name="full_name" required style={input} /></label>
+      <label style={label}>البريد<input name="email" type="email" style={input} /></label>
+      <label style={label}>الهاتف<input name="phone" style={input} /></label>
+      <label style={label}>الفرع الافتراضي
+        <select name="default_branch_id" style={input} defaultValue="">
+          <option value="">بدون</option>
+          {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+      </label>
+      {state.error ? <p style={err}>{state.error}</p> : null}
+      {state.success ? <p style={ok}>{state.success}</p> : null}
+      <Submit label="حفظ المستخدم" />
     </form>
   );
 }

@@ -2,22 +2,32 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
+import { Pager } from "@/components/pager";
 
-export default async function StockItemsPage({ searchParams }: { searchParams?: { warehouse_id?: string; q?: string } }) {
+export default async function StockItemsPage({ searchParams }: { searchParams?: { warehouse_id?: string; q?: string; page?: string } }) {
   const ctx = await requireAuthedContext();
   if (!canManageSettings(ctx)) redirect("/app");
   const supabase = createClient();
   const warehouseId = (searchParams?.warehouse_id || "").trim();
   const q = (searchParams?.q || "").trim().toLowerCase();
+  const page = Math.max(1, Number(searchParams?.page) || 1);
+  const size = 50;
 
-  const [{ data: warehouses }, { data: stockItems }, { data: variants }, { data: products }] = await Promise.all([
+  let stockQuery = supabase.from("stock_items")
+    .select("id,warehouse_id,variant_id,on_hand_qty,reserved_qty,avg_cost,last_cost,min_qty,max_qty,updated_at", { count: "exact" })
+    .eq("tenant_id", ctx.profile.tenant_id)
+    .order("updated_at", { ascending: false })
+    .range((page - 1) * size, page * size - 1);
+  if (warehouseId) stockQuery = stockQuery.eq("warehouse_id", warehouseId);
+
+  const [{ data: warehouses }, { data: stockItems, count }, { data: variants }, { data: products }] = await Promise.all([
     supabase.from("warehouses").select("id,name_ar,code,is_active").eq("tenant_id", ctx.profile.tenant_id).order("is_default", { ascending: false }).order("name_ar", { ascending: true }),
-    (warehouseId
-      ? supabase.from("stock_items").select("id,warehouse_id,variant_id,on_hand_qty,reserved_qty,avg_cost,last_cost,min_qty,max_qty,updated_at").eq("tenant_id", ctx.profile.tenant_id).eq("warehouse_id", warehouseId).order("updated_at", { ascending: false }).limit(500)
-      : supabase.from("stock_items").select("id,warehouse_id,variant_id,on_hand_qty,reserved_qty,avg_cost,last_cost,min_qty,max_qty,updated_at").eq("tenant_id", ctx.profile.tenant_id).order("updated_at", { ascending: false }).limit(200)),
+    stockQuery,
     supabase.from("product_variants").select("id,product_id,name_ar,name_en,sku,barcode_primary").eq("tenant_id", ctx.profile.tenant_id).limit(1000),
     supabase.from("products").select("id,name_ar,name_en").eq("tenant_id", ctx.profile.tenant_id).limit(1000),
   ]);
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / size));
+  const href = (p: number) => `/app/inventory/stock-items?warehouse_id=${encodeURIComponent(warehouseId)}&q=${encodeURIComponent(q)}&page=${p}`;
 
   const whById = new Map((warehouses ?? []).map((w) => [w.id, w]));
   const prodById = new Map((products ?? []).map((p) => [p.id, p]));
@@ -101,6 +111,7 @@ export default async function StockItemsPage({ searchParams }: { searchParams?: 
             </tbody>
           </table>
         </div>
+        <Pager page={page} totalPages={totalPages} href={href} />
       </section>
     </main>
   );

@@ -62,6 +62,40 @@ export async function addCountLineAction(_prev: ActionState, formData: FormData)
   return { success: 'تم حفظ سطر الجرد.', details: `line=${data.id}` };
 }
 
+export async function fillExpectedQtyAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const ctx = await requireAuthedContext();
+  if (!canManageSettings(ctx)) return { error: "غير مصرح." };
+  const countId = t(formData.get('count_id'));
+  if (!countId) return { error: 'معرف الجرد مفقود.' };
+  const supabase = createClient();
+  const { data: count } = await supabase.from('inventory_counts')
+    .select('id,warehouse_id,status').eq('tenant_id', ctx.profile.tenant_id).eq('id', countId).maybeSingle();
+  if (!count) return { error: 'جلسة الجرد غير موجودة.' };
+  if (['approved','cancelled'].includes(String(count.status))) return { error: 'لا يمكن تعبئة جرد معتمد أو ملغي.' };
+
+  const [{ data: lines }, { data: stock }] = await Promise.all([
+    supabase.from('inventory_count_lines').select('id,variant_id,expected_qty,counted_qty,difference_qty')
+      .eq('tenant_id', ctx.profile.tenant_id).eq('count_id', countId).limit(2000),
+    supabase.from('stock_items').select('variant_id,on_hand_qty')
+      .eq('tenant_id', ctx.profile.tenant_id).eq('warehouse_id', count.warehouse_id).limit(5000),
+  ]);
+  const onHand = new Map((stock ?? []).map((s: any) => [s.variant_id, Number(s.on_hand_qty)]));
+  let updated = 0;
+  for (const line of lines ?? []) {
+    const expected = onHand.get(line.variant_id) ?? 0;
+    const counted = line.counted_qty == null ? null : Number(line.counted_qty);
+    await supabase.from('inventory_count_lines').update({
+      expected_qty: expected,
+      difference_qty: counted == null ? null : counted - expected,
+      updated_at: new Date().toISOString(),
+    }).eq('tenant_id', ctx.profile.tenant_id).eq('id', line.id);
+    updated++;
+  }
+  await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: 'inventory.count.fill_expected', entityType: 'inventory_count', entityId: countId, after: { lines: updated, warehouse_id: count.warehouse_id } });
+  revalidatePath(`/app/inventory/counts/${countId}`);
+  return { success: `تم تعبئة الكميات المتوقعة لـ ${updated} سطر من رصيد المستودع.` };
+}
+
 export async function submitCountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const ctx = await requireAuthedContext();
   if (!canManageSettings(ctx)) return { error: "غير مصرح." };
