@@ -130,3 +130,4 @@
 - docs/P1-CORE-SCHEMA-DRAFT.sql — مسودة SQL لمخطط Core (DRAFT فقط، لا تنفيذ).
 - docs/SEED-SYRIA-COSMETICS.md — تهيئة أولية مقترحة لسوريا/مستحضرات التجميل.
 - docs/P1-BACKLOG.md — Backlog تنفيذ P1 (مهمات/قبول/تحقق).
+- docs/RESPONSIVE-UI.md — معيار الاستجابة لكل أحجام الشاشات ونقاط القطع والتحقق.

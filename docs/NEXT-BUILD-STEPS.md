@@ -126,3 +126,11 @@
 - Local code verification PASS: check:core (72), lint:web (1 existing warning), tsc --noEmit, build:web (38 routes incl. POS/sync/import/scale-barcode/batches/alerts/translations).
 - Vercel stale-deploy gap confirmed: those P2/P3 routes 404 on live but 200 on older routes. Needs commit+push to `tadberplus/main` after smoke verification, then Vercel recheck.
 - Closure still blocked on manual authenticated smoke (POS + offline outbox/sync + catalog/inventory/settings flows) and then checklist cleanup in `docs/UX-REMAINING-TASKS.md` based on verified evidence only.
+
+### Step 9.5 — Responsive UI sweep (2026-12-20)
+- User priority changed temporarily from the design round to making the app fit all viewport sizes; P2/P3 closure remains pending behind the still-to-be-reapplied corrected POS RPC draft.
+- Implemented responsive app shell: 240px fixed sidebar on >900px, off-canvas drawer + backdrop + mobile toggle on <=900px, compact header/content on <=560px.
+- Converted fixed `minmax(Npx,1fr)` grids to `minmax(min(100%,Npx),1fr)` across web-admin forms/pages and wrapped wide tables in horizontal scroll containers.
+- Local verification PASS: `npm run check:core` (72 routes), `npm run lint:web` (one pre-existing `<img>` warning), `npx tsc --noEmit -p apps/web-admin/tsconfig.json`, `npm run build:web`.
+- Browser audit PASS on deployed `tadberplus/main`: all 35 app/auth routes at 375px and 1440px, plus key routes at 360px/414px/768px/1024px/1920px; `document.scrollWidth === clientWidth` and no layout element outside the viewport outside intentional scroll containers.
+- Mobile drawer verified: opens, closes via backdrop, and auto-closes after route change. Standard documented in `docs/RESPONSIVE-UI.md`.
