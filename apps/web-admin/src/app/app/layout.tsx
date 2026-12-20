@@ -20,7 +20,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const groups: { title: string; items: NavItem[] }[] = [
     { title: t("dashboard"), items: [{ href: "/app", label: t("dashboard") }] },
     ...(canUsePos(ctx)
-      ? [{ title: t("pos"), items: [{ href: "/app/pos", label: t("pos") }, { href: "/app/pos/sync", label: t("sync") }] }]
+      ? [{ title: t("pos"), items: [
+          { href: "/app/pos", label: t("pos") },
+          { href: "/app/pos/sync", label: t("sync") },
+          ...(canManageSettings(ctx) ? [{ href: "/app/settings/pos-terminals", label: t("posTerminals") }] : [])
+        ] }]
       : []),
     ...(canManageCatalog(ctx)
       ? [{

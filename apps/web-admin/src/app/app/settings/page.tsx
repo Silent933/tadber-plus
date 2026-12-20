@@ -10,6 +10,7 @@ export default async function SettingsPage() {
     { href: "/app/settings/currencies", title: "العملات وأسعار الصرف", desc: "إدارة العملات وتسجيل أسعار الصرف اليدوية." },
     { href: "/app/settings/taxes", title: "الضرائب", desc: "إضافة الضرائب (اسم/نسبة) وتفعيلها. الافتراضي: غير مفعلة." },
     { href: "/app/settings/payment-methods", title: "طرق الدفع", desc: "تهيئة طرق الدفع مثل نقدي، شام كاش، بنك." },
+    { href: "/app/settings/pos-terminals", title: "طرفيات نقطة البيع", desc: "تعرّف أجهزة الكاشير التي تفتح الورديات وتصدر الفواتير." },
     { href: "/app/settings/sequences", title: "تسلسل المستندات", desc: "إعداد بادئات وأرقام الفواتير والمستندات." },
     ...(canManageUsersRoles(ctx)
       ? [{ href: "/app/settings/users-roles", title: "المستخدمون والأدوار", desc: "إنشاء أدوار وربط المستخدمين بالأدوار والفروع." }]
