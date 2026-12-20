@@ -69,6 +69,7 @@ export default function PosSyncPage() {
       </div>
       {message ? <p style={{ fontSize: 13, color: "#1f6f43" }}>{message}</p> : null}
       <section style={card}>
+        <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><th style={th}>الحدث</th><th style={th}>الكيان</th><th style={th}>الوقت</th><th style={th}>الحالة</th><th style={th}>إجراء</th></tr></thead>
           <tbody>
@@ -91,6 +92,7 @@ export default function PosSyncPage() {
             {!events.length ? <tr><td style={td} colSpan={5}>لا توجد أحداث معلّقة.</td></tr> : null}
           </tbody>
         </table>
+        </div>
       </section>
     </div>
   );

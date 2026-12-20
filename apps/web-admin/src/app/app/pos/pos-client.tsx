@@ -413,11 +413,13 @@ function Receipt({ data, onClose }: { data: any; onClose: () => void }) {
       <div style={{ background: "#fff", borderRadius: 12, padding: 20, width: "min(480px, calc(100vw - 24px))", maxHeight: "calc(100vh - 24px)", overflow: "auto" }}>
         <h3 style={{ marginTop: 0 }}>إيصال البيع</h3>
         <p style={{ fontSize: 12, color: "#666" }}>رقم الفاتورة: {data.result?.invoice_no || data.idempotency_key}</p>
-        <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
-          <tbody>
-            {data.lines.map((l: any, i: number) => <tr key={i}><td>{l.variant_id.slice(0, 8)}</td><td>{l.qty}</td><td>{asMoney(l.qty * l.unit_price)}</td></tr>)}
-          </tbody>
-        </table>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
+            <tbody>
+              {data.lines.map((l: any, i: number) => <tr key={i}><td>{l.variant_id.slice(0, 8)}</td><td>{l.qty}</td><td>{asMoney(l.qty * l.unit_price)}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
         <p><strong>الإجمالي: {asMoney(data.result?.total)} {data.currency_code}</strong></p>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button type="button" onClick={() => window.print()} style={primary}>طباعة</button>

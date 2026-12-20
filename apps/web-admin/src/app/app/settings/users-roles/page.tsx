@@ -42,7 +42,7 @@ export default async function UsersRolesSettingsPage() {
 
       <section style={card}>
         <h2 style={h2}>المستخدمون داخل الشركة</h2>
-        <table style={table}>
+        <div style={{ overflowX: "auto" }}><table style={table}>
           <thead><tr><th style={th}>الاسم</th><th style={th}>البريد</th><th style={th}>الحالة</th><th style={th}>المعرف</th><th style={th}>إجراءات</th></tr></thead>
           <tbody>
             {(users ?? []).map((u) => (
@@ -56,12 +56,12 @@ export default async function UsersRolesSettingsPage() {
             ))}
             {!users?.length ? <tr><td style={td} colSpan={5}>لا يوجد مستخدمون.</td></tr> : null}
           </tbody>
-        </table>
+        </table></div>
       </section>
 
       <section style={{ ...card, marginTop: 16 }}>
         <h2 style={h2}>الأدوار</h2>
-        <table style={table}>
+        <div style={{ overflowX: "auto" }}><table style={table}>
           <thead><tr><th style={th}>الاسم</th><th style={th}>الوصف</th><th style={th}>نوعه</th><th style={th}>إجراءات</th></tr></thead>
           <tbody>
             {(roles ?? []).map((r) => (
@@ -74,12 +74,12 @@ export default async function UsersRolesSettingsPage() {
             ))}
             {!roles?.length ? <tr><td style={td} colSpan={4}>لا توجد أدوار.</td></tr> : null}
           </tbody>
-        </table>
+        </table></div>
       </section>
 
       <section style={{ ...card, marginTop: 16 }}>
         <h2 style={h2}>ربط المستخدمين بالأدوار</h2>
-        <table style={table}>
+        <div style={{ overflowX: "auto" }}><table style={table}>
           <thead><tr><th style={th}>المستخدم</th><th style={th}>الدور</th><th style={th}>الفرع</th><th style={th}>إجراءات</th></tr></thead>
           <tbody>
             {visibleUserRoles.map((ur, i) => (
@@ -99,7 +99,7 @@ export default async function UsersRolesSettingsPage() {
             ))}
             {!visibleUserRoles.length ? <tr><td style={td} colSpan={4}>لا توجد ارتباطات بعد.</td></tr> : null}
           </tbody>
-        </table>
+        </table></div>
       </section>
     </main>
   );
