@@ -143,3 +143,15 @@ pm run build:web PASS.
 - Residual gap: Core API/HTTP end-to-end smoke still needs a JWT/anon key in the local environment; RLS behavior was verified via SQL role simulation instead. P1-E UI onboarding flow remains a manual checklist item.
 - Files changed: `supabase/migrations/202612160001_p2_inventory_rpcs_draft.sql` (dollar-quote fix), `supabase/migrations/202612170001_p2_missing_tables_draft.sql` (new), this log.
 
+
+
+### Slice 11 (2026-12-20, local audit + user-applied SQL results) - P2/P3 closure prep
+- User-applied SQL (Supabase SQL Editor, dev project xamxvqrvcnuhayhfrvjq) results reported in chat:
+  1. `supabase/migrations/202612180004_p2_ui_translations_draft.sql` -> Success. No rows returned
+  2. `supabase/migrations/202612180003_p2_catalog_storage_and_import_draft.sql` -> Success. No rows returned
+  3. `supabase/migrations/202612180001_p3_pos_schema_rls_draft.sql` -> first attempt failed (missing `public.set_updated_at()`), draft fixed locally, re-run -> Success. No rows returned
+  4. `supabase/migrations/202612180002_p3_pos_rpcs_draft.sql` -> first attempt failed as cascading effect of (3), re-run after (3) fix -> Success. No rows returned
+- Local verification (this session): `npm run check:core` PASS (72 routes), `npm run lint:web` PASS (1 existing warning: next/image in product detail), `npx tsc --noEmit -p apps/web-admin/tsconfig.json` PASS, `npm run build:web` PASS (38 routes). Build confirms routes exist for /app/pos, /app/pos/sync, /app/catalog/import, /app/catalog/scale-barcode-rules, /app/inventory/batches, /app/inventory/alerts, /app/settings/translations.
+- Vercel live check (2026-12-20): those same routes returned 404 on https://tadber-plus.vercel.app while older routes returned 200, indicating stale deployment (code not pushed yet).
+- Small safe fixes in this session: fixed broken Arabic/encoding in app layout/dashboard/settings labels, removed BOM from `apps/web-admin/next.config.js`, updated `AGENTS.md` rules (SQL paths only; post-SQL audit/design review; push to tadberplus/main after verified completion), added `.gitignore` entries for tsbuildinfo/.tmp.
+- Remaining closure blockers (manual/runtime): authenticated end-to-end smoke on dev after applied SQL (POS shift/sale/mixed payment/partial return/Z-report/close, outbox offline+sync conflict handling, catalog image/upload/import dry-run+commit, inventory batches/alerts/count/transfer/adjustment/opening import), then update docs/checklist evidence, commit+push to `tadberplus/main`, and verify Vercel routes + core flows.

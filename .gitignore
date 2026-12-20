@@ -33,3 +33,7 @@ supabase/.temp/
 # vercel
 .vercel/
 
+
+tsconfig.tsbuildinfo
+**/tsconfig.tsbuildinfo
+.tmp/

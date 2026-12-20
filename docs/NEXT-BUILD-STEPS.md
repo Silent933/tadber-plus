@@ -119,3 +119,10 @@
 - Local verification: `npm run check:core` PASS (63 routes), `npm run lint:web` PASS, `node --check` on modified route PASS, `npm run build:web` PASS.
 - Updated 2026-12-17: Supabase dev drafts were applied and verified via SQL Editor; see `docs/P2-EXECUTION-LOG.md` Slice 10. Added `supabase/migrations/202612170001_p2_missing_tables_draft.sql` and fixed a `as $` typo in the RPC draft before apply.
 - Still pending: Core API/HTTP authenticated smoke with local env JWT, and manual P1-E onboarding UI verification.
+
+
+### Step 9.4 -- P2/P3 closure in progress (2026-12-20)
+- User applied P2/P3 SQL drafts 0004/0003/0001/0002 on dev (xamxvqrvcnuhayhfrvjq); results reported as Success for all 4 (0001/0002 rerun after fixing missing `set_updated_at()` in draft 0001). Evidence recorded in `docs/P2-EXECUTION-LOG.md` Slice 11.
+- Local code verification PASS: check:core (72), lint:web (1 existing warning), tsc --noEmit, build:web (38 routes incl. POS/sync/import/scale-barcode/batches/alerts/translations).
+- Vercel stale-deploy gap confirmed: those P2/P3 routes 404 on live but 200 on older routes. Needs commit+push to `tadberplus/main` after smoke verification, then Vercel recheck.
+- Closure still blocked on manual authenticated smoke (POS + offline outbox/sync + catalog/inventory/settings flows) and then checklist cleanup in `docs/UX-REMAINING-TASKS.md` based on verified evidence only.
