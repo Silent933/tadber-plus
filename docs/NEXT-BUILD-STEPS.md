@@ -156,6 +156,19 @@
 - Local verification after fix: npx tsc --noEmit -p apps/web-admin/tsconfig.json PASS; npm run lint:web PASS (existing <img> warning only); npm run build:web PASS. check:core still 78 routes (no core route changes).
 - Residual assumptions: no open period required for posting (MVP); manual journal UI has 4 fixed lines; vouchers are created directly as posted; no journal edit/delete after posting (reversal only).
 
+### Step 10.3 - P4-A2 UI/UX polish (2026-12-21)
+- Triggered by a dedicated design-review agent (read-only): screenshots of all 5 accounting pages at 1440x900 and 390x844, plus Material Design bidirectionality / Ant Design table-alert-popconfirm / MDN logical-properties references.
+- Applied within P4-A2 scope (no schema/SQL/data changes):
+  1. Removed developer-facing text (P4-A2 / RPC / SQL / MVP) from accounting screens; translated breadcrumb segments (accounting, accounts, periods, vouchers, journals) to Arabic.
+  2. Journal form: 2-column responsive line cards (1 column <=700px, single-field stack <=560px), live debit/credit totals + balance difference, save disabled until balanced, role=alert/status feedback, LTR direction for codes/currency/dates.
+  3. Added AccountingStatusBadge component: colored badges for active/open/posted (green), draft (amber), inactive/closed (gray), void (red), with an explanatory note on closed periods.
+  4. Row actions now require confirmation before post/reverse/close; reverse reason is required; reversal rows no longer offer the reverse action.
+  5. Added friendlyAccountingError() to translate common RPC messages (closed period, unbalanced, not-authorized, etc.) to Arabic; unknown messages are passed through.
+- Commits pushed to tadberplus/main: c920770 (UI polish), 443d6d5 (Arabic RPC errors), after 69ec84e (inline row-action errors).
+- Local verification PASS after final code: npx tsc --noEmit -p apps/web-admin/tsconfig.json; npm run lint:web (existing <img> warning only); npm run build:web. npm run check:core unchanged (78 routes).
+- Authenticated browser smoke on deployed app PASS: accounting overview contains no developer jargon and all 4 Arabic card labels; breadcrumb reads "لوحة التحكم / المحاسبة / القيود اليومية"; journal form totals update live (100.00/100.00 -> "متوازن — الفرق صفر") and save button becomes enabled; post button shows confirm dialog "ترحيل القيد نهائي..."; accepting it on the closed period displays Arabic inline error "الفترة المالية مغلقة؛ لا يمكن الترحيل عليها." and the draft remains untouched; media-query rules for journal cards are present in deployed CSS.
+- Residual gaps: mobile layout verified via CSS rules and pre-change measurements, not a live 390px browser session after this commit; reversal idempotency still untested; generic/unknown RPC errors remain in English.
+
 ### Step 9.6 — P2/P3 authenticated browser smoke (2026-12-20/21)
 - Count session `96fea34a...` line saved, submitted, approved; stock and ledger verified (+118, main 228 / secondary 10); audit actions verified. Evidence in `docs/P2-EXECUTION-LOG.md` Slice 12.
 - Batches and alerts pages load and render correctly with 0 rows; no runtime errors. Gap: no create-batch UI/RPC in current scope (batches are only updated when already present).
