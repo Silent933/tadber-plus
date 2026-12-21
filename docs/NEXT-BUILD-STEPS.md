@@ -169,6 +169,19 @@
 - Authenticated browser smoke on deployed app PASS: accounting overview contains no developer jargon and all 4 Arabic card labels; breadcrumb reads "لوحة التحكم / المحاسبة / القيود اليومية"; journal form totals update live (100.00/100.00 -> "متوازن — الفرق صفر") and save button becomes enabled; post button shows confirm dialog "ترحيل القيد نهائي..."; accepting it on the closed period displays Arabic inline error "الفترة المالية مغلقة؛ لا يمكن الترحيل عليها." and the draft remains untouched; media-query rules for journal cards are present in deployed CSS.
 - Residual gaps: mobile layout verified via CSS rules and pre-change measurements, not a live 390px browser session after this commit; reversal idempotency still untested; generic/unknown RPC errors remain in English.
 
+### Step 10.4 - P4-B reports/auto-posting/advanced close implemented (2026-12-21)
+- Started all three P4-B slices in the agreed order: B1 reports, B2 auto-posting, B3 advanced period close. No SQL was executed by the agent; no existing applied migration was edited.
+- SQL DRAFT ONLY (user must apply manually in order and share Results/errors):
+  1. `supabase/migrations/202612220003_p4_accounting_reports_draft.sql` — read-only RPCs `accounting_trial_balance`, `accounting_general_ledger`, `accounting_income_statement`; posted journals only; tenant + read-role checks; filters date range / period / branch / account.
+  2. `supabase/migrations/202612220004_p4_accounting_auto_posting_draft.sql` — `accounting_posting_rules` table + RLS, `accounting_event_inbox.journal_entry_id`, and idempotent `accounting_process_event` (event_id + source_type/source_id, with draft-recovery on retry).
+  3. `supabase/migrations/202612220005_p4_accounting_period_close_draft.sql` — `accounting_lock_period` and `accounting_reopen_period` with reason and Owner/Admin-only transitions.
+- Web-admin: added `/app/accounting/reports` (tabs, filters, Arabic tables, CSV export via protected `/api/accounting/reports/export`), `/app/accounting/auto-posting` (rules CRUD-lite, event processing form, inbox log), and lock/reopen actions on `/app/accounting/periods` with required reason + confirmation. Navigation/cards/breadcrumbs updated; new RPC error messages translated to Arabic.
+- Core: added `runAccountingReport` and `GET /api/v1/accounting/reports/{trial-balance,general-ledger,income-statement}` (`accounting.read` guard); fixed `canCloseAccountingPeriod` to include Accountant (matching docs/SQL) and added `canReopenAccountingPeriod` (Owner/Admin).
+- Explicit deviation: event-to-journal `source_type` uses existing allowed value `pos`, not `pos_invoice` from the event-contract doc; changing the old CHECK constraint was avoided. No cost-center tables/UI were added (still ERD-only).
+- Auto-posting is immediate/manual-trigger only in this slice: no POS hook and no batch worker yet. Close remains available to accounting roles; lock/reopen are the superior-controlled operations and are recorded in `audit_logs` with a reason.
+- Local verification PASS: `npm run check:core` (81 routes, +3), `npm run lint:web` (only pre-existing `<img>` warning), `npm run build:web`, `npx tsc --noEmit -p apps/web-admin/tsconfig.json` (rerun after build; first parallel run raced with `.next/types` regeneration).
+- Pending: user applies the three drafts, then authenticated browser smoke (reports totals/export, rule → event → one posted journal, duplicate handling, lock/reopen guard + Arabic errors) before closing P4-B.
+
 ### Step 9.6 — P2/P3 authenticated browser smoke (2026-12-20/21)
 - Count session `96fea34a...` line saved, submitted, approved; stock and ledger verified (+118, main 228 / secondary 10); audit actions verified. Evidence in `docs/P2-EXECUTION-LOG.md` Slice 12.
 - Batches and alerts pages load and render correctly with 0 rows; no runtime errors. Gap: no create-batch UI/RPC in current scope (batches are only updated when already present).

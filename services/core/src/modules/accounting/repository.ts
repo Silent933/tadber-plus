@@ -1,5 +1,5 @@
 ﻿import type { AppEnv } from "../../config/env.ts";
-import { restInsert, restSelect } from "../../db/supabase-rest.ts";
+import { restInsert, restRpc, restSelect } from "../../db/supabase-rest.ts";
 
 const ACCOUNT_SELECT = "id,tenant_id,parent_id,code,name_ar,name_en,type,normal_balance,statement_type,currency_code,cost_center_required,is_system,is_active,notes,created_at,updated_at";
 const PERIOD_SELECT = "id,tenant_id,name,start_date,end_date,status,closed_at,closed_by,notes,created_at,updated_at";
@@ -69,4 +69,23 @@ export async function listJournalEntries<T = unknown>(env: AppEnv, token: string
   if (q.source_type) params.source_type = "eq." + q.source_type;
   const result = await restSelect<T>(env, token, "journal_entries", params);
   return { rows: result.rows, meta: pageMeta(result.total, q.limit, q.offset) };
+}
+
+export type ReportFilters = { date_from?: string; date_to?: string; period_id?: string; branch_id?: string; account_id?: string };
+
+function reportPayload(tenantId: string, q: ReportFilters): Record<string, unknown> {
+  return {
+    tenant_id: tenantId,
+    ...(q.date_from ? { date_from: q.date_from } : {}),
+    ...(q.date_to ? { date_to: q.date_to } : {}),
+    ...(q.period_id ? { period_id: q.period_id } : {}),
+    ...(q.branch_id ? { branch_id: q.branch_id } : {}),
+    ...(q.account_id ? { account_id: q.account_id } : {}),
+  };
+}
+
+export async function runAccountingReport<T = unknown>(env: AppEnv, token: string, tenantId: string, report: "trial-balance" | "general-ledger" | "income-statement", q: ReportFilters): Promise<{ rows: T[]; meta: Record<string, unknown> }> {
+  const fn = report === "trial-balance" ? "accounting_trial_balance" : report === "general-ledger" ? "accounting_general_ledger" : "accounting_income_statement";
+  const result = await restRpc<{ rows?: T[]; meta?: Record<string, unknown> }>(env, token, fn, { p: reportPayload(tenantId, q) });
+  return { rows: result?.rows ?? [], meta: result?.meta ?? {} };
 }

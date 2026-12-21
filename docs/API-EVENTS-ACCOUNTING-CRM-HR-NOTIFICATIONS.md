@@ -55,6 +55,8 @@
 
 **قاعدة:** عند استهلاك حدث بيع، ينشئ قيدًا idempotent بنفس `source_type=pos_invoice` و`source_id`.
 
+> ملاحظة تنفيذ P4-B2: القيد الحالي في المخطط المطبّق يسمح بـ `pos` فقط، لذا يستخدم `accounting_process_event` القيمة `pos` مؤقتًا مع نفس `source_id`. توسيع القيد إلى `pos_invoice` مؤجل إلى migration لاحقة موافَق عليها؛ السلوك والـ idempotency لا يتغيران.
+
 ---
 
 ## 3) CRM Service (تفصيلي)

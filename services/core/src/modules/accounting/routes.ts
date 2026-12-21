@@ -5,7 +5,7 @@ import { DbNotConfiguredError, DbQueryError, getUserToken, isDbConfigured } from
 import type { AppContext } from "../../app.ts";
 import type { RequestContext } from "../../auth/types.ts";
 import { canReadAccounting, canManageAccounting } from "../../auth/rbac.ts";
-import { createAccount, listAccounts, listFiscalPeriods, listJournalEntries, listVouchers } from "./repository.ts";
+import { createAccount, listAccounts, listFiscalPeriods, listJournalEntries, listVouchers, runAccountingReport } from "./repository.ts";
 
 type AddRoute = (method: string, path: string, handler: (req: IncomingMessage, res: ServerResponse, ctx: AppContext, params: Record<string, string>, requestCtx: RequestContext) => Promise<void> | void, opts?: { public?: boolean }) => void;
 
@@ -53,6 +53,33 @@ export function registerAccountingRoutes(add: AddRoute) {
   add("GET", "/api/v1/accounting/health", async (_req, res) => {
     json(res, 200, { ok: true, module: "accounting", status: "scaffold" });
   }, { public: true });
+
+  const reportNames = ["trial-balance", "general-ledger", "income-statement"] as const;
+  for (const report of reportNames) {
+    add("GET", `/api/v1/accounting/reports/${report}`, async (req, res, ctx, _p, rc) => {
+      if (!canReadAccounting(rc)) return forbidden(res, "Insufficient permissions", rc.requestId);
+      const url = getRequestUrl(req);
+      const v = await validateRequest(req, res, { query: { allowed: ["date_from", "date_to", "period_id", "branch_id", "account_id"] } }); if (!v) return;
+      const dateFrom = url.searchParams.get("date_from") || undefined;
+      const dateTo = url.searchParams.get("date_to") || undefined;
+      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+      if ((dateFrom && !datePattern.test(dateFrom)) || (dateTo && !datePattern.test(dateTo))) {
+        json(res, 400, { error: { code: "INVALID_DATE", message: "Dates must use YYYY-MM-DD.", trace_id: rc.requestId } });
+        return;
+      }
+      const s = startDbAccess(req, res, ctx.env, rc, "accounting reports"); if (!s) return;
+      try {
+        const result = await runAccountingReport(ctx.env, s.token, s.tenantId, report, {
+          date_from: dateFrom,
+          date_to: dateTo,
+          period_id: url.searchParams.get("period_id") || undefined,
+          branch_id: url.searchParams.get("branch_id") || undefined,
+          account_id: url.searchParams.get("account_id") || undefined,
+        });
+        json(res, 200, { data: result.rows, meta: result.meta });
+      } catch (err) { if (!handleReadError(res, err, rc.requestId)) throw err; }
+    });
+  }
 
   add("GET", "/api/v1/accounting/accounts", async (req, res, ctx, _p, rc) => {
     if (!canReadAccounting(rc)) return forbidden(res, "Insufficient permissions", rc.requestId);

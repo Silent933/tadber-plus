@@ -50,7 +50,9 @@ const segmentLabels: Record<string, string> = {
   accounts: "دليل الحسابات",
   periods: "الفترات المالية",
   vouchers: "السندات",
-  journals: "القيود اليومية"
+  journals: "القيود اليومية",
+  reports: "التقارير المالية",
+  "auto-posting": "الترحيل التلقائي"
 };
 
 export function Breadcrumbs() {

@@ -29,7 +29,8 @@ export function canUsePos(ctx: RequestContext): boolean { return isAnonymous(ctx
 export function canReadAccounting(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ACCOUNTING_READ_ROLES); }
 export function canManageAccounting(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ACCOUNTING_WRITE_ROLES); }
 export function canPostAccounting(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ACCOUNTING_POST_ROLES); }
-export function canCloseAccountingPeriod(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager"]); }
+export function canCloseAccountingPeriod(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager", "Accountant"]); }
+export function canReopenAccountingPeriod(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin"]); }
 
 // Backward-compatible names used by earlier scaffold files
 export function canReadCatalog(ctx: RequestContext): boolean { return canRead(ctx); }

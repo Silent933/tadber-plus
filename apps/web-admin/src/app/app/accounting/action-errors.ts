@@ -12,7 +12,17 @@ const messages: Array<[string, string]> = [
   ["exchange_rate must be > 0", "سعر الصرف يجب أن يكون أكبر من صفر."],
   ["amount must be > 0", "المبلغ يجب أن يكون أكبر من صفر."],
   ["counterparty account not found/active", "الحساب المقابل غير موجود أو غير نشط."],
+  ["debit account not found/active in tenant", "حساب المدين غير موجود أو غير نشط."],
+  ["credit account not found/active in tenant", "حساب الدائن غير موجود أو غير نشط."],
+  ["account not found in tenant", "الحساب غير موجود."],
   ["account not found/active", "الحساب غير موجود أو غير نشط."],
+  ["reason is required", "السبب مطلوب."],
+  ["period is not closed or locked", "الفترة ليست مغلقة أو مقفلة."],
+  ["period cannot be locked from current status", "لا يمكن قفل الفترة من حالتها الحالية."],
+  ["date_from must be <= date_to", "تاريخ البداية يجب أن يكون قبل تاريخ النهاية."],
+  ["event_id is required", "معرّف الحدث مطلوب."],
+  ["event_type is required", "نوع الحدث مطلوب."],
+  ["no active posting rule", "لا توجد قاعدة ترحيل مفعّلة لهذا الحدث."],
 ];
 
 export function friendlyAccountingError(message: string): string {

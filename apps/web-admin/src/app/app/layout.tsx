@@ -67,7 +67,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             { href: "/app/accounting/accounts", label: locale === "ar" ? "دليل الحسابات" : "Chart of accounts" },
             { href: "/app/accounting/periods", label: locale === "ar" ? "الفترات المالية" : "Fiscal periods" },
             { href: "/app/accounting/vouchers", label: locale === "ar" ? "السندات" : "Vouchers" },
-            { href: "/app/accounting/journals", label: locale === "ar" ? "القيود اليومية" : "Journal entries" }
+            { href: "/app/accounting/journals", label: locale === "ar" ? "القيود اليومية" : "Journal entries" },
+            { href: "/app/accounting/reports", label: locale === "ar" ? "التقارير المالية" : "Financial reports" },
+            { href: "/app/accounting/auto-posting", label: locale === "ar" ? "الترحيل التلقائي" : "Auto posting" }
           ]
         }]
       : []),

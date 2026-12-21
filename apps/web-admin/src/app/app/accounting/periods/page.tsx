@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireAuthedContext, canViewAccounting, canManageAccounting } from "@/lib/guards";
+import { requireAuthedContext, canViewAccounting, canManageAccounting, canCloseAccountingPeriod, canReopenAccountingPeriod } from "@/lib/guards";
 import { AccountingStatusBadge } from "@/components/accounting-status-badge";
 import { PeriodCreateForm } from "./period-form";
-import { ClosePeriodButton } from "./period-row-actions";
+import { ClosePeriodButton, LockPeriodButton, ReopenPeriodButton } from "./period-row-actions";
 
 export default async function AccountingPeriodsPage() {
   const ctx = await requireAuthedContext();
   if (!canViewAccounting(ctx)) redirect("/app");
+  const canClose = canCloseAccountingPeriod(ctx);
+  const canReopen = canReopenAccountingPeriod(ctx);
   const supabase = createClient();
   const { data: periods, error } = await supabase
     .from("fiscal_periods")
@@ -24,7 +26,7 @@ export default async function AccountingPeriodsPage() {
         <Link href="/app/accounting" style={{ color: "#1f6f43" }}>المحاسبة</Link>
       </div>
       <h1 style={{ marginBottom: 8 }}>الفترات المالية</h1>
-      <p style={{ marginTop: 0, color: "#666" }}>أنشئ فترة مالية واعرض حالتها. الإغلاق نهائي ولا يمكن الترحيل على فترة مغلقة.</p>
+      <p style={{ marginTop: 0, color: "#666" }}>أنشئ فترة مالية واعرض حالتها. الإغلاق يمنع الترحيل، والقفل وإعادة الفتح محصوران بصلاحية عليا مع سبب موثّق.</p>
 
       {canManageAccounting(ctx) ? <div style={{ marginBottom: 20 }}><PeriodCreateForm /></div> : null}
 
@@ -42,7 +44,14 @@ export default async function AccountingPeriodsPage() {
                   <td style={td}><bdi dir="ltr">{p.end_date}</bdi></td>
                   <td style={td}><AccountingStatusBadge value={p.status} /></td>
                   <td style={td}>
-                    {canManageAccounting(ctx) && p.status === "open" ? <ClosePeriodButton periodId={p.id} /> : <span style={{ color: "#777", fontSize: 12 }}>{p.status === "closed" ? "مغلقة — لا يمكن الترحيل عليها" : "-"}</span>}
+                    <div style={{ display: "grid", gap: 6 }}>
+                      {canClose && p.status === "open" ? <ClosePeriodButton periodId={p.id} /> : null}
+                      {canReopen && (p.status === "open" || p.status === "closed") ? <LockPeriodButton periodId={p.id} /> : null}
+                      {canReopen && (p.status === "closed" || p.status === "locked") ? <ReopenPeriodButton periodId={p.id} /> : null}
+                      {p.status === "closed" ? <span style={{ color: "#777", fontSize: 12 }}>مغلقة — لا يمكن الترحيل عليها</span> : null}
+                      {p.status === "locked" ? <span style={{ color: "#777", fontSize: 12 }}>مقفلة — لا يمكن الترحيل عليها</span> : null}
+                      {!canClose && !canReopen ? <span style={{ color: "#777", fontSize: 12 }}>عرض فقط</span> : null}
+                    </div>
                   </td>
                 </tr>
               ))}

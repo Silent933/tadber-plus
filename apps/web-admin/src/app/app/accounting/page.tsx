@@ -8,9 +8,11 @@ export default async function AccountingHomePage() {
 
   const cards = [
     { href: "/app/accounting/accounts", title: "دليل الحسابات", desc: "أنشئ الحسابات واعرضها مرتبة بالرمز." },
-    { href: "/app/accounting/periods", title: "الفترات المالية", desc: "اعرض الفترات وأغلقها نهائيًا عند انتهائها." },
+    { href: "/app/accounting/periods", title: "الفترات المالية", desc: "اعرض الفترات وأغلقها أو أعد فتحها عند الحاجة." },
     { href: "/app/accounting/vouchers", title: "السندات", desc: "سندات القبض والصرف مع قيد محاسبي تلقائي." },
     { href: "/app/accounting/journals", title: "القيود اليومية", desc: "قيد يدوي، ترحيله، وإنشاء قيد عكسي عند الحاجة." },
+    { href: "/app/accounting/reports", title: "التقارير المالية", desc: "ميزان المراجعة، دفتر الأستاذ، وقائمة الدخل مع تصدير CSV." },
+    { href: "/app/accounting/auto-posting", title: "الترحيل التلقائي", desc: "قواعد تحويل الأحداث إلى قيود مرحّلة دون تكرار." },
   ];
 
   return (
