@@ -58,12 +58,16 @@ export async function togglePostingRuleAction(_prev: PostingActionState, formDat
 export async function processAccountingEventAction(_prev: PostingActionState, formData: FormData): Promise<PostingActionState> {
   const ctx = await requireAuthedContext();
   if (!canManageAccounting(ctx)) return { error: "غير مصرح." };
-  const eventId = text(formData.get("event_id")) || randomUUID();
+  const suppliedEventId = text(formData.get("event_id"));
+  const eventId = suppliedEventId || randomUUID();
   const eventType = text(formData.get("event_type"));
   const amount = Number(text(formData.get("amount")) || "0");
   const occurredAt = text(formData.get("occurred_at")) || new Date().toISOString().slice(0, 10);
   if (!eventType) return { error: "نوع الحدث مطلوب." };
   if (!(amount > 0)) return { error: "المبلغ يجب أن يكون أكبر من صفر." };
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)) {
+    return { error: "معرّف الحدث يجب أن يكون UUID صالحًا." };
+  }
 
   const supabase = createClient();
   const { data, error } = await supabase.rpc("accounting_process_event", {

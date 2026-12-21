@@ -46,23 +46,29 @@ export default async function AccountingReportsPage({ searchParams = {} }: Props
   const to = filters.to ?? today;
   const supabase = createClient();
 
-  const [{ data: accounts }, { data: periods }, { data, error }] = await Promise.all([
+  const [{ data: accounts }, { data: periods }] = await Promise.all([
     supabase.from("accounts").select("id,code,name_ar").eq("tenant_id", ctx.profile.tenant_id).eq("is_active", true).order("code", { ascending: true }).limit(500),
     supabase.from("fiscal_periods").select("id,name,start_date,end_date,status").eq("tenant_id", ctx.profile.tenant_id).order("start_date", { ascending: false }).limit(100),
-    supabase.rpc(RPC[filters.report], { p: reportQuery({ ...filters, from, to }, ctx.profile.tenant_id) }),
   ]);
+
+  // General ledger is scoped to one account; default to the first active one instead of showing a technical error.
+  const accountId = filters.account_id ?? (filters.report === "general-ledger" ? (accounts ?? [])[0]?.id : undefined);
+  const missingAccount = filters.report === "general-ledger" && !accountId;
+  const { data, error } = missingAccount
+    ? { data: null, error: null }
+    : await supabase.rpc(RPC[filters.report], { p: reportQuery({ ...filters, account_id: accountId, from, to }, ctx.profile.tenant_id) });
 
   const result = (data ?? {}) as ReportResult;
   const rows = Array.isArray(result.rows) ? result.rows : [];
   const meta = result.meta ?? {};
   const columns = REPORT_COLUMNS[filters.report];
   const exportParams = new URLSearchParams({ report: filters.report, from, to });
-  if (filters.account_id) exportParams.set("account_id", filters.account_id);
+  if (accountId) exportParams.set("account_id", accountId);
   if (filters.period_id) exportParams.set("period_id", filters.period_id);
 
   const hrefFor = (report: AccountingReport) => {
     const params = new URLSearchParams({ report, from, to });
-    if (filters.account_id) params.set("account_id", filters.account_id);
+    if (accountId) params.set("account_id", accountId);
     if (filters.period_id) params.set("period_id", filters.period_id);
     return `/app/accounting/reports?${params.toString()}`;
   };
@@ -95,8 +101,8 @@ export default async function AccountingReportsPage({ searchParams = {} }: Props
             </select>
           </label>
           <label style={label}>الحساب
-            <select name="account_id" defaultValue={filters.account_id ?? ""} style={input}>
-              <option value="">كل الحسابات</option>
+            <select name="account_id" defaultValue={accountId ?? ""} required={filters.report === "general-ledger"} style={input}>
+              <option value="">{filters.report === "general-ledger" ? "اختر حسابًا" : "كل الحسابات"}</option>
               {(accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.code} - {a.name_ar}</option>)}
             </select>
           </label>
@@ -105,13 +111,15 @@ export default async function AccountingReportsPage({ searchParams = {} }: Props
         </div>
       </form>
 
-      {error ? (
-        <p role="alert" style={alert}>
-          {friendlyAccountingError(error.message)} — تأكد من تطبيق مسودة SQL للتقارير.
-        </p>
+      {missingAccount ? (
+        <p role="alert" style={alert}>أضف حسابًا نشطًا أولًا لعرض دفتر الأستاذ.</p>
       ) : null}
 
-      {!error ? (
+      {error ? (
+        <p role="alert" style={alert}>{friendlyAccountingError(error.message)}</p>
+      ) : null}
+
+      {!error && !missingAccount ? (
         <>
           <section style={{ ...card, marginBottom: 16 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

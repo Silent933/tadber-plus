@@ -72,7 +72,11 @@ export function toReportCsv(rows: Record<string, any>[], columns: ReportColumn[]
     const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
     return `"${s.replace(/"/g, '""')}"`;
   };
-  return ["\uFEFF" + columns.map((c) => c.label).join(","), ...rows.map((r) => columns.map((c) => escape(r[c.key])).join(","))].join("\r\n");
+  const csvNumber = (v: unknown) => {
+    const n = Number(v ?? 0);
+    return Number.isFinite(n) ? n.toFixed(2) : "0.00";
+  };
+  return ["\uFEFF" + columns.map((c) => c.label).join(","), ...rows.map((r) => columns.map((c) => escape(c.numeric ? csvNumber(r[c.key]) : r[c.key])).join(","))].join("\r\n");
 }
 
 export function formatNumber(v: unknown): string {

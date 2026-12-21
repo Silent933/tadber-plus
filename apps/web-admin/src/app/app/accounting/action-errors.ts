@@ -15,6 +15,7 @@ const messages: Array<[string, string]> = [
   ["debit account not found/active in tenant", "حساب المدين غير موجود أو غير نشط."],
   ["credit account not found/active in tenant", "حساب الدائن غير موجود أو غير نشط."],
   ["account not found in tenant", "الحساب غير موجود."],
+  ["account_id is required", "اختر حسابًا لعرض دفتر الأستاذ."],
   ["account not found/active", "الحساب غير موجود أو غير نشط."],
   ["reason is required", "السبب مطلوب."],
   ["period is not closed or locked", "الفترة ليست مغلقة أو مقفلة."],

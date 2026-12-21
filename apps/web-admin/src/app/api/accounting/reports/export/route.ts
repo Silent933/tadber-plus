@@ -29,6 +29,9 @@ export async function GET(request: Request) {
     if (value) raw[key] = value;
   }
   const filters = parseReportFilters(raw);
+  if (filters.report === "general-ledger" && !filters.account_id) {
+    return NextResponse.json({ error: "account_id required" }, { status: 400 });
+  }
   const supabase = createClient();
   const { data, error } = await supabase.rpc(RPC[filters.report], {
     p: reportQuery({ ...filters, from: filters.from, to: filters.to }, ctx.profile.tenant_id),

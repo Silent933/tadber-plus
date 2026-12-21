@@ -69,6 +69,7 @@ export function ProcessEventForm({ eventTypes }: { eventTypes: string[] }) {
         {eventTypes.map((t) => <option key={t} value={t} />)}
       </datalist>
       <div style={grid}>
+        <label style={{ ...label, gridColumn: "1 / -1" }}>معرّف الحدث (اختياري)<input name="event_id" placeholder="اتركه فارغًا لتوليد معرّف جديد" style={input} dir="ltr" /></label>
         <label style={label}>نوع الحدث<input name="event_type" required list="accounting-event-types" placeholder="pos.invoice.created" style={input} dir="ltr" /></label>
         <label style={label}>التاريخ<input name="occurred_at" type="date" defaultValue={new Date().toISOString().slice(0, 10)} style={input} dir="ltr" /></label>
         <label style={label}>المبلغ<input name="amount" type="number" min="0.01" step="0.01" required style={input} dir="ltr" /></label>
