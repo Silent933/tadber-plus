@@ -28,7 +28,7 @@ export async function getCrmOptions(tenantId: string): Promise<CrmOptions> {
   const [users, branches, warehouses, contacts, leads, projects, pipelines, stages, variants] = await Promise.all([
     supabase.from("users").select("id,full_name").eq("tenant_id", tenantId).order("full_name").limit(500),
     supabase.from("branches").select("id,name").eq("tenant_id", tenantId).order("name").limit(500),
-    supabase.from("warehouses").select("id,name").eq("tenant_id", tenantId).order("name").limit(500),
+    supabase.from("warehouses").select("id,name_ar,name_en,code").eq("tenant_id", tenantId).order("name_ar").limit(500),
     supabase.from("crm_contacts").select("id,name").eq("tenant_id", tenantId).order("name").limit(500),
     supabase.from("crm_leads").select("id,title").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(500),
     supabase.from("crm_projects").select("id,name").eq("tenant_id", tenantId).order("name").limit(500),

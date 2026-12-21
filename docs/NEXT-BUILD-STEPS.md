@@ -203,6 +203,14 @@
  - Local verification PASS: `npm run check:core` (112 routes, +31), `npm run lint:web` (only pre-existing `<img>` warning), `npm run build:web`, `npx tsc --noEmit -p apps/web-admin/tsconfig.json`.
  - Next: user applies the SQL draft and shares Results/errors; then authenticated browser smoke on the deployed app (pipeline setup, contact/lead/stage change, task completion, activity/appointment, quote conversion + duplicate, project member/note/task, attachments/event inbox) and responsive check at 390x844.
 
+### Step 10.6 - P5 SQL applied and deployed smoke in progress (2026-12-21)
+ - User applied `supabase/migrations/202612220006_p5_crm_projects_draft.sql`; result: `Success. No rows returned`. No SQL was executed by the agent.
+ - Authenticated smoke (tenant `نواة`, user `عبدالرحمن`, Owner) PASS so far: default pipeline created; contact `SMOKE-CRM-Contact`; lead `SMOKE-CRM-Lead صبغات` created and moved from `جديد` to `تم التواصل`; auto follow-up task completed; WhatsApp activity logged; meeting `SMOKE اجتماع 2` created and listed under appointments; quote `Q-20261221-519705` created with a variant-linked line and accepted; project `SMOKE مشروع الصبغات` created with member, note and linked task; attachment saved; event inbox loaded empty; audit log contains all corresponding `crm.*` actions.
+ - Bug found and fixed during smoke: `getCrmOptions()` selected a non-existent `warehouses.name` column, so the quote conversion form showed no warehouses even though the inventory page listed them. It now selects `id,name_ar,name_en,code` and orders by `name_ar`. Local checks PASS after the fix: `npx tsc --noEmit -p apps/web-admin/tsconfig.json`, `npm run lint:web` (only pre-existing `<img>` warning), `npm run build:web`, `git diff --check`.
+ - Responsive check at 390x844 PASS on `/app/crm`, `/app/crm/leads`, `/app/crm/quotes`, `/app/crm/projects`, `/app/crm/appointments`, `/app/crm/attachments`: `document.documentElement.scrollWidth` stayed 390; wide tables are contained by `overflowX: auto`.
+ - One-off observation: the first meeting submit produced a client-side exception with no DB row/audit entry; a retry on the same page succeeded and console capture showed no error. Keep an eye on this during the next smoke pass.
+ - Still pending after redeploy: quote-to-invoice conversion and duplicate idempotency, plus final confirmation that warehouse options are available.
+
 ### Step 9.6 — P2/P3 authenticated browser smoke (2026-12-20/21)
 - Count session `96fea34a...` line saved, submitted, approved; stock and ledger verified (+118, main 228 / secondary 10); audit actions verified. Evidence in `docs/P2-EXECUTION-LOG.md` Slice 12.
 - Batches and alerts pages load and render correctly with 0 rows; no runtime errors. Gap: no create-batch UI/RPC in current scope (batches are only updated when already present).
