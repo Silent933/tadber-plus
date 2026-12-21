@@ -3,17 +3,22 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewCrm, canManageCrm } from "@/lib/guards";
 import { AttachmentForm } from "../crm-forms";
+import { getCrmOptions } from "../data";
 import { backRow, card, clamp, displayDate, h2, link, main, muted, table, td, th } from "../ui";
 
 export default async function CrmAttachmentsPage() {
   const ctx = await requireAuthedContext();
   if (!canViewCrm(ctx)) redirect("/app");
   const supabase = createClient();
-  const result = await supabase.from("crm_attachments")
-    .select("id,entity_type,entity_id,file_name,file_url,created_at")
-    .eq("tenant_id", ctx.profile.tenant_id)
-    .order("created_at", { ascending: false })
-    .limit(300);
+  const tenant = ctx.profile.tenant_id;
+  const [options, result] = await Promise.all([
+    getCrmOptions(tenant),
+    supabase.from("crm_attachments")
+      .select("id,entity_type,entity_id,file_name,file_url,created_at")
+      .eq("tenant_id", tenant)
+      .order("created_at", { ascending: false })
+      .limit(300),
+  ]);
 
   return (
     <main style={main}>
@@ -21,7 +26,7 @@ export default async function CrmAttachmentsPage() {
       <h1 style={{ marginBottom: 8 }}>المرفقات</h1>
       <p style={{ marginTop: 0, color: "#666" }}>اربط ملفات Supabase Storage بجهة اتصال أو فرصة أو عرض أو مشروع.</p>
 
-      {canManageCrm(ctx) ? <section style={{ ...card, marginBottom: 18 }}><h2 style={h2}>إضافة مرفق</h2><AttachmentForm /></section> : null}
+      {canManageCrm(ctx) ? <section style={{ ...card, marginBottom: 18 }}><h2 style={h2}>إضافة مرفق</h2><AttachmentForm contacts={options.contacts} leads={options.leads} quotes={options.quotes} projects={options.projects} /></section> : null}
 
       <section style={card}>
         <h2 style={h2}>المرفقات ({result.data?.length ?? 0})</h2>

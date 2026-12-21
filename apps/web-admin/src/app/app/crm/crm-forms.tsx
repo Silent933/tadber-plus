@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { ConfirmSubmitButton } from "@/components/ui-client";
 import {
@@ -238,15 +239,17 @@ export function ProjectNoteForm({ projectId }: { projectId: string }) {
   );
 }
 
-export function AttachmentForm() {
+export function AttachmentForm({ contacts, leads, quotes, projects }: { contacts: Option[]; leads: Option[]; quotes: Option[]; projects: Option[] }) {
   const [state, action] = useFormState(createAttachmentAction, initial);
+  const [entityType, setEntityType] = useState("contact");
+  const entityOptions = entityType === "lead" ? leads : entityType === "quote" ? quotes : entityType === "project" ? projects : contacts;
   return (
     <form action={action} style={{ display: "grid", gap: 12 }}>
       <div style={grid}>
-        <label style={label}>الكيان<select name="entity_type" style={input}><option value="contact">جهة اتصال</option><option value="lead">عميل محتمل</option><option value="quote">عرض سعر</option><option value="project">مشروع</option></select></label>
-        <label style={label}>معرّف الكيان<input name="entity_id" required style={input} dir="ltr" /></label>
+        <label style={label}>الكيان<select name="entity_type" value={entityType} onChange={(e) => setEntityType(e.target.value)} style={input}><option value="contact">جهة اتصال</option><option value="lead">عميل محتمل</option><option value="quote">عرض سعر</option><option value="project">مشروع</option></select></label>
+        <label style={label}>السجل<Select key={entityType} name="entity_id" options={entityOptions} placeholder="اختر..." required /></label>
         <label style={label}>اسم الملف<input name="file_name" style={input} /></label>
-        <label style={{ ...label, gridColumn: "1 / -1" }}>رابط الملف<input name="file_url" required style={input} dir="ltr" /></label>
+        <label style={{ ...label, gridColumn: "1 / -1" }}>رابط الملف<input name="file_url" required style={input} dir="ltr" placeholder="https://..." /></label>
       </div>
       <Feedback state={state} /><Submit>حفظ المرفق</Submit>
     </form>

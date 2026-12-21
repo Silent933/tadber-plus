@@ -40,7 +40,7 @@ export default async function CrmHomePage() {
       <h1 style={{ marginBottom: 8 }}>إدارة العملاء والمشاريع</h1>
       <p style={{ marginTop: 0, color: "#666" }}>العملاء المحتملون والمتابعة والعروض والمشاريع في مكان واحد.</p>
 
-      {canManageCrm(ctx) ? <section style={{ ...card, marginBottom: 18 }}><h2 style={h2}>مسار المبيعات</h2><EnsurePipelineForm /><p style={muted}>ينشئ المسار الافتراضي: جديد، تم التواصل، عرض سعر، تفاوض، تم الفوز، تم الخسارة.</p></section> : null}
+      {canManageCrm(ctx) ? <section style={{ ...card, marginBottom: 18 }}><h2 style={h2}>مسار المبيعات</h2>{!pipelines.data?.length ? <><EnsurePipelineForm /><p style={muted}>ينشئ المسار الافتراضي: جديد، تم التواصل، عرض سعر، تفاوض، تم الفوز، تم الخسارة.</p></> : <p style={muted}>المسار مُجهّز ({pipelines.data.length} مسار، {stages.data?.length ?? 0} مرحلة). ستُضاف إدارة مسارات إضافية لاحقًا.</p>}</section> : null}
 
       <section style={{ ...card, marginBottom: 18 }}>
         <h2 style={h2}>المراحل الحالية</h2>

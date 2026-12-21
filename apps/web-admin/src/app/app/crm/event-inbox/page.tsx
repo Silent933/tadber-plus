@@ -23,23 +23,24 @@ export default async function CrmEventInboxPage() {
       <section style={card}>
         <h2 style={h2}>الأحداث ({result.data?.length ?? 0})</h2>
         {result.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل الأحداث. تأكد من تطبيق إعداد CRM.</p> : null}
-        <div style={{ overflowX: "auto" }}>
-          <table style={table}>
-            <thead><tr><th style={th}>النوع</th><th style={th}>معرّف الحدث</th><th style={th}>الحالة</th><th style={th}>المعالجة</th><th style={th}>الاستلام</th></tr></thead>
-            <tbody>
-              {(result.data ?? []).map((e) => (
-                <tr key={e.id}>
-                  <td style={td} dir="ltr">{e.event_type}</td>
-                  <td style={{ ...td, ...muted }} dir="ltr">{e.event_id}</td>
-                  <td style={td}><span style={{ color: badgeColor(e.status), fontWeight: 600 }}>{statusLabel(e.status)}</span>{e.error ? <div style={muted}>{e.error}</div> : null}</td>
-                  <td style={td}>{displayDate(e.processed_at)}</td>
-                  <td style={td}>{displayDate(e.created_at)}</td>
-                </tr>
-              ))}
-              {!result.data?.length ? <tr><td style={td} colSpan={5}>لا توجد أحداث واردة بعد.</td></tr> : null}
-            </tbody>
-          </table>
-        </div>
+        {!result.data?.length ? <p style={{ ...muted, padding: "18px 4px", textAlign: "center" }}>لا توجد أحداث واردة بعد. سيظهر هنا ما يصل من الخدمات المرتبطة عند تفعيل التكامل.</p> : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={table}>
+              <thead><tr><th style={th}>النوع</th><th style={th}>معرّف الحدث</th><th style={th}>الحالة</th><th style={th}>المعالجة</th><th style={th}>الاستلام</th></tr></thead>
+              <tbody>
+                {(result.data ?? []).map((e) => (
+                  <tr key={e.id}>
+                    <td style={td} dir="ltr">{e.event_type}</td>
+                    <td style={{ ...td, ...muted }} dir="ltr">{e.event_id}</td>
+                    <td style={td}><span style={{ color: badgeColor(e.status), fontWeight: 600 }}>{statusLabel(e.status)}</span>{e.error ? <div style={muted}>{e.error}</div> : null}</td>
+                    <td style={td}>{displayDate(e.processed_at)}</td>
+                    <td style={td}>{displayDate(e.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </main>
   );

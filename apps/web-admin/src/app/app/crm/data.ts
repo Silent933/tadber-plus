@@ -10,6 +10,7 @@ export type CrmOptions = {
   warehouses: Option[];
   contacts: Option[];
   leads: Option[];
+  quotes: Option[];
   projects: Option[];
   pipelines: Option[];
   stages: Option[];
@@ -25,12 +26,13 @@ function options(rows: NamedRow[] | null): Option[] {
 
 export async function getCrmOptions(tenantId: string): Promise<CrmOptions> {
   const supabase = createClient();
-  const [users, branches, warehouses, contacts, leads, projects, pipelines, stages, variants] = await Promise.all([
+  const [users, branches, warehouses, contacts, leads, quotes, projects, pipelines, stages, variants] = await Promise.all([
     supabase.from("users").select("id,full_name").eq("tenant_id", tenantId).order("full_name").limit(500),
     supabase.from("branches").select("id,name").eq("tenant_id", tenantId).order("name").limit(500),
     supabase.from("warehouses").select("id,name_ar,name_en,code").eq("tenant_id", tenantId).order("name_ar").limit(500),
     supabase.from("crm_contacts").select("id,name").eq("tenant_id", tenantId).order("name").limit(500),
     supabase.from("crm_leads").select("id,title").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(500),
+    supabase.from("crm_quotes").select("id,quote_no").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(500),
     supabase.from("crm_projects").select("id,name").eq("tenant_id", tenantId).order("name").limit(500),
     supabase.from("crm_pipelines").select("id,name").eq("tenant_id", tenantId).order("name").limit(100),
     supabase.from("crm_pipeline_stages").select("id,name").eq("tenant_id", tenantId).order("order_no").limit(100),
@@ -42,6 +44,7 @@ export async function getCrmOptions(tenantId: string): Promise<CrmOptions> {
     warehouses: options(warehouses.data as NamedRow[] | null),
     contacts: options(contacts.data as NamedRow[] | null),
     leads: ((leads.data ?? []) as Array<{ id: string; title: string }>).map((r) => ({ id: String(r.id), label: r.title })),
+    quotes: ((quotes.data ?? []) as Array<{ id: string; quote_no: string | null }>).map((r) => ({ id: String(r.id), label: r.quote_no || String(r.id).slice(0, 8) })),
     projects: options(projects.data as NamedRow[] | null),
     pipelines: options(pipelines.data as NamedRow[] | null),
     stages: options(stages.data as NamedRow[] | null),
