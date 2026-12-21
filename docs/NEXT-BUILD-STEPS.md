@@ -181,6 +181,7 @@
 - Auto-posting is immediate/manual-trigger only in this slice: no POS hook and no batch worker yet. Close remains available to accounting roles; lock/reopen are the superior-controlled operations and are recorded in `audit_logs` with a reason.
 - Local verification PASS: `npm run check:core` (81 routes, +3), `npm run lint:web` (only pre-existing `<img>` warning), `npm run build:web`, `npx tsc --noEmit -p apps/web-admin/tsconfig.json` (rerun after build; first parallel run raced with `.next/types` regeneration).
 - Pending: user applies the three drafts, then authenticated browser smoke (reports totals/export, rule → event → one posted journal, duplicate handling, lock/reopen guard + Arabic errors) before closing P4-B.
+- User apply results: drafts 1 and 3 PASS ("Success. No rows returned"). Draft 2 failed with error 42601 at the inline table constraint; because the file is wrapped in a transaction, none of its objects were created. Fixed by moving that uniqueness rule into a separate `create unique index if not exists`, matching the pattern used by the applied P4-A1 draft. Reapplication of draft 2 only is pending.
 
 ### Step 9.6 — P2/P3 authenticated browser smoke (2026-12-20/21)
 - Count session `96fea34a...` line saved, submitted, approved; stock and ledger verified (+118, main 228 / secondary 10); audit actions verified. Evidence in `docs/P2-EXECUTION-LOG.md` Slice 12.

@@ -25,10 +25,10 @@ create table if not exists public.accounting_posting_rules (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint accounting_posting_rules_event_type_check check (length(trim(event_type)) > 0),
-  constraint accounting_posting_rules_source_type_check check (source_type in ('pos','purchase','payroll','inventory')),
-  constraint uq_accounting_posting_rules_tenant_event on public.accounting_posting_rules(tenant_id, lower(event_type))
+  constraint accounting_posting_rules_source_type_check check (source_type in ('pos','purchase','payroll','inventory'))
 );
 
+create unique index if not exists uq_accounting_posting_rules_tenant_event on public.accounting_posting_rules(tenant_id, lower(event_type));
 create index if not exists idx_accounting_posting_rules_tenant_active on public.accounting_posting_rules(tenant_id, is_active, event_type);
 
 drop trigger if exists trg_accounting_posting_rules_set_updated_at on public.accounting_posting_rules;
