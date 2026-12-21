@@ -135,8 +135,8 @@
 - Browser audit PASS on deployed `tadberplus/main`: all 35 app/auth routes at 375px and 1440px, plus key routes at 360px/414px/768px/1024px/1920px; `document.scrollWidth === clientWidth` and no layout element outside the viewport outside intentional scroll containers.
 - Mobile drawer verified: opens, closes via backdrop, and auto-closes after route change. Standard documented in `docs/RESPONSIVE-UI.md`.
 
-### Step 9.6 — P2 authenticated browser smoke (2026-12-20)
+### Step 9.6 — P2/P3 authenticated browser smoke (2026-12-20/21)
 - Count session `96fea34a...` line saved, submitted, approved; stock and ledger verified (+118, main 228 / secondary 10); audit actions verified. Evidence in `docs/P2-EXECUTION-LOG.md` Slice 12.
 - Batches and alerts pages load and render correctly with 0 rows; no runtime errors. Gap: no create-batch UI/RPC in current scope (batches are only updated when already present).
 - Translations override create -> reload persistence -> delete/revert verified; audit `ui_translation.create/delete` verified.
-- POS remains blocked by the still-not-reapplied corrected RPC draft `supabase/migrations/202612180002_p3_pos_rpcs_draft.sql`; live error is `pos_shifts_opened_by_fkey`. Do not start P4 until POS + outbox smoke finishes.
+- POS SQL draft reapplied by user (`Success. No rows returned`). Smoke PASS (Slice 13): shift open, mixed/cash sale + receipt + stock `out`, return + stock `return_in`, Z report after close, outbox queue->sync path. Minor gaps remain: batch-create path missing; real browser-offline outbox test manual; POS success-message persistence.

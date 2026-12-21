@@ -170,3 +170,13 @@ pm run build:web PASS.
   - Created an enabled override for English `noAccess`, reloaded and confirmed persistence (`نعم` + saved value), then deleted it via the UI confirm dialog and reloaded to confirm return to `افتراضي`.
   - Audit log verified: `ui_translation.create` then `ui_translation.delete` for `aa5fa2a9`.
 - POS smoke still BLOCKED: opening a shift returns `insert or update on table "pos_shifts" violates foreign key constraint "pos_shifts_opened_by_fkey"` on deployed code, confirming the corrected `supabase/migrations/202612180002_p3_pos_rpcs_draft.sql` has not been re-applied after the latest code fixes. User must re-apply that draft manually and share Results/errors before shift/sale/return/Z-report/offline-outbox smoke can continue.
+
+### Slice 13 (2026-12-21, POS/outbox smoke after SQL re-apply + deploy) - PASS with minor gaps
+- User confirmed SQL re-apply result for `supabase/migrations/202612180002_p3_pos_rpcs_draft.sql`: `Success. No rows returned`.
+- Prereq fix (data): product `شامبو تجريبي` had no unit conversion; added base conversion `PCS = 1` (base/sell/purchase) so POS line resolves unit/base qty. Without it sale failed with `line 1 unit conversion not found`.
+- POS shift: open shift succeeded (no FK error). Minor UI issue: success message is not durable after rerender; state is correct.
+- Sale (mixed/single payment): invoice `L-02925530` (id `eff8c098-3cba-4508-85c2-2f5c1001f7b1`) total 1500 USD, payments Sham Cash 500 + Cash 1000, receipt shown. Ledger verified: `out` qty 1 @ 2026-12-20 21:42:09 ref `sales_invoice:eff8c098`.
+- Return: UI initially failed to render lines because ReturnLines fetched during render; fixed in code (`3328eb5`, useEffect). After deploy, return lines rendered for `L-02925530`; saved full return (qty 1, reason `SMOKE partial return`). Ledger verified: `return_in` qty 1 @ 2026-12-21 00:49:29 ref `sales_return:5b895c9d`.
+- Z report/close: first close attempt closed the shift but Z report was hidden because close section was gated by `props.shift`; fixed in code (`d770c00`). After deploy, new shift opened, sale `L-15225165` cash 1500 saved, shift closed with actual cash 1500; UI showed `تم إقفال الوردية` and Z report (1 invoice, sales 1500, returns 0, cash 1500). PASS.
+- Outbox/sync: `/app/pos/sync` showed injected pending `pos.invoice.created` event (localStorage outbox), "sync now" changed it to `synced` (RPC `pos_sync_push` path). Real browser-offline network test not tool-exercised; queue+sync endpoint path verified. Cleanup removed test row.
+- Remaining gaps (non-blocking but tracked): no batch-creation UI/RPC path (batches read-only); outbox real-offline browser test still manual; minor POS success-message persistence.
