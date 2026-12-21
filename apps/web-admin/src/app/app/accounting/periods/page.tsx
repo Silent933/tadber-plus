@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewAccounting, canManageAccounting } from "@/lib/guards";
 import { PeriodCreateForm } from "./period-form";
-import { closeFiscalPeriodAction } from "./actions";
+import { ClosePeriodButton } from "./period-row-actions";
 
 export default async function AccountingPeriodsPage() {
   const ctx = await requireAuthedContext();
@@ -15,11 +15,6 @@ export default async function AccountingPeriodsPage() {
     .eq("tenant_id", ctx.profile.tenant_id)
     .order("start_date", { ascending: false })
     .limit(100);
-
-  async function closeAction(formData: FormData) {
-    "use server";
-    await closeFiscalPeriodAction({}, formData);
-  }
 
   return (
     <main style={{ maxWidth: 1100, margin: "40px auto", padding: "0 20px" }}>
@@ -47,7 +42,7 @@ export default async function AccountingPeriodsPage() {
                   <td style={td}>{p.status === "open" ? "مفتوحة" : p.status === "closed" ? "مغلقة" : p.status}</td>
                   <td style={td}>
                     {canManageAccounting(ctx) && p.status === "open" ? (
-                      <form action={closeAction}><input type="hidden" name="period_id" value={p.id} /><button type="submit" style={btnSmall}>إغلاق</button></form>
+                      <ClosePeriodButton periodId={p.id} />
                     ) : <span style={{ color: "#777" }}>-</span>}
                   </td>
                 </tr>
@@ -66,4 +61,4 @@ const h2: React.CSSProperties = { marginTop: 0, marginBottom: 12, fontSize: 18 }
 const table: React.CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: 14 };
 const th: React.CSSProperties = { textAlign: "right", padding: "8px 6px", borderBottom: "1px solid #ddd", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "8px 6px", borderBottom: "1px solid #f0f0ee", verticalAlign: "top" };
-const btnSmall: React.CSSProperties = { border: "1px solid #bbb", borderRadius: 8, padding: "6px 10px", background: "#fff", cursor: "pointer", fontSize: 12 };
+

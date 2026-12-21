@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewAccounting, canManageAccounting } from "@/lib/guards";
 import { JournalCreateForm } from "./journal-form";
-import { postJournalAction, reverseJournalAction } from "./actions";
+import { PostJournalButton, ReverseJournalButton } from "./journal-row-actions";
 
 export default async function AccountingJournalsPage() {
   const ctx = await requireAuthedContext();
@@ -13,9 +13,6 @@ export default async function AccountingJournalsPage() {
     supabase.from("accounts").select("id,code,name_ar").eq("tenant_id", ctx.profile.tenant_id).eq("is_active", true).order("code", { ascending: true }).limit(500),
     supabase.from("journal_entries").select("id,entry_no,entry_date,description,status,source_type,currency_code,posted_at,created_at").eq("tenant_id", ctx.profile.tenant_id).order("entry_date", { ascending: false }).order("created_at", { ascending: false }).limit(100),
   ]);
-
-  async function postAction(formData: FormData) { "use server"; await postJournalAction({}, formData); }
-  async function reverseAction(formData: FormData) { "use server"; await reverseJournalAction({}, formData); }
 
   return (
     <main style={{ maxWidth: 1100, margin: "40px auto", padding: "0 20px" }}>
@@ -44,13 +41,9 @@ export default async function AccountingJournalsPage() {
                   <td style={td}>{j.status === "posted" ? "مرحل" : j.status === "draft" ? "مسودة" : j.status}</td>
                   <td style={td}>
                     {canManageAccounting(ctx) && j.status === "draft" ? (
-                      <form action={postAction}><input type="hidden" name="journal_entry_id" value={j.id} /><button type="submit" style={btnSmall}>ترحيل</button></form>
+                      <PostJournalButton journalId={j.id} />
                     ) : canManageAccounting(ctx) && j.status === "posted" ? (
-                      <form action={reverseAction} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <input type="hidden" name="journal_entry_id" value={j.id} />
-                        <input name="reason" placeholder="سبب العكس (اختياري)" style={{ ...inputMini, minWidth: 140 }} />
-                        <button type="submit" style={btnSmall}>عكس</button>
-                      </form>
+                      <ReverseJournalButton journalId={j.id} />
                     ) : <span style={{ color: "#777" }}>-</span>}
                   </td>
                 </tr>
@@ -69,5 +62,4 @@ const h2: React.CSSProperties = { marginTop: 0, marginBottom: 12, fontSize: 18 }
 const table: React.CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: 14 };
 const th: React.CSSProperties = { textAlign: "right", padding: "8px 6px", borderBottom: "1px solid #ddd", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "8px 6px", borderBottom: "1px solid #f0f0ee", verticalAlign: "top" };
-const btnSmall: React.CSSProperties = { border: "1px solid #bbb", borderRadius: 8, padding: "6px 10px", background: "#fff", cursor: "pointer", fontSize: 12 };
-const inputMini: React.CSSProperties = { border: "1px solid #ccc", borderRadius: 8, padding: "6px 8px", fontSize: 12, background: "#fff" };
+

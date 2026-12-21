@@ -143,6 +143,19 @@
 - SQL DRAFT ONLY (user must apply manually, then share Results/errors): `supabase/migrations/202612220001_p4_accounting_schema_draft.sql` (accounts/fiscal_periods/journal_entries/journal_lines/vouchers/voucher_lines/accounting_event_inbox + RLS draft).
 - Verification: `npm run check:core` PASS (78 routes), `npx tsc --noEmit -p apps/web-admin/tsconfig.json` PASS, `npm run lint:web` PASS (existing next/image warning only), `npm run build:web` PASS.
 - Next: user applies SQL draft and shares result; then continue P4-A2 (periods/vouchers/journals CRUD+post RPC) and smoke.
+### Step 10.2 - P4-A2 periods/vouchers/journals + RPCs (2026-12-21)
+- Code: added /app/accounting/periods, /app/accounting/vouchers, /app/accounting/journals (forms + server actions + lists), nav links in layout, and SQL DRAFT supabase/migrations/202612220002_p4_accounting_rpcs_draft.sql.
+- User applied RPC draft manually: "Success. No rows returned" (dev Supabase). No SQL was executed by the agent.
+- Authenticated browser smoke PASS on https://tadber-plus.vercel.app (tenant ????, Owner):
+  1. Created fiscal period SMOKE-P4A2-2026-12 (2026-12-01..31): appeared as ??????.
+  2. Created account 4000 ????? SMOKE (revenue/credit) in addition to 1000 ????? ???? SMOKE from P4-A1.
+  3. Receipt voucher SMOKE-V-001, 1500 USD, cash -> revenue: created, status ????, and linked journal appeared in journals list (manual, ????).
+  4. Manual balanced journal "??? Smoke P4A2" (cash debit 200 / revenue credit 200): created as ????? -> posted (????) -> reversed; posted reversal "Reversal: ??? Smoke P4A2 - Smoke reversal" (adjustment, ????) appeared. Reversal idempotency path not re-tested.
+  5. Created another draft journal, closed SMOKE-P4A2-2026-12 via RPC (status ?????, close action gone), then attempted to post the draft: RPC rejected it (remained ?????). UX gap found: row-level post/reverse/close forms used plain form actions and silently dropped action errors.
+- Fix applied after smoke: added client row-action components using useFormState to display error/success inline (journals/journal-row-actions.tsx, periods/period-row-actions.tsx) and updated both pages to use them.
+- Local verification after fix: npx tsc --noEmit -p apps/web-admin/tsconfig.json PASS; npm run lint:web PASS (existing <img> warning only); npm run build:web PASS. check:core still 78 routes (no core route changes).
+- Residual assumptions: no open period required for posting (MVP); manual journal UI has 4 fixed lines; vouchers are created directly as posted; no journal edit/delete after posting (reversal only).
+
 ### Step 9.6 — P2/P3 authenticated browser smoke (2026-12-20/21)
 - Count session `96fea34a...` line saved, submitted, approved; stock and ledger verified (+118, main 228 / secondary 10); audit actions verified. Evidence in `docs/P2-EXECUTION-LOG.md` Slice 12.
 - Batches and alerts pages load and render correctly with 0 rows; no runtime errors. Gap: no create-batch UI/RPC in current scope (batches are only updated when already present).
