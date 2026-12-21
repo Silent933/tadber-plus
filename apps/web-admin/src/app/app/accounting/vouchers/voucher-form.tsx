@@ -38,10 +38,10 @@ export function VoucherCreateForm({ accounts }: { accounts: AccountOpt[] }) {
         <label style={label}>مرجع<input name="reference_no" style={input} /></label>
         <label style={{ ...label, gridColumn: "1 / -1" }}>البيان<input name="description" style={input} /></label>
       </div>
-      {state.error ? <p style={err}>{state.error}</p> : null}
-      {state.success ? <p style={ok}>{state.success}</p> : null}
+      {state.error ? <p role="alert" style={err}>{state.error}</p> : null}
+      {state.success ? <p role="status" style={ok}>{state.success}</p> : null}
       <Submit />
-      <p style={{ margin: 0, fontSize: 12, color: "#777" }}>MVP: يتم إنشاء سند مرحّل + قيد متوازن تلقائيًا عبر RPC (مسودة).</p>
+      <p style={{ margin: 0, fontSize: 12, color: "#777" }}>يتم إنشاء سند مرحّل وقيد متوازن تلقائيًا.</p>
     </form>
   );
 }

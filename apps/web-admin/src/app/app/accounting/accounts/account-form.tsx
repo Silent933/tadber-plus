@@ -35,8 +35,8 @@ export function AccountCreateForm() {
         </label>
         <label style={label}>ملاحظة<input name="notes" style={input} /></label>
       </div>
-      {state.error ? <p style={err}>{state.error}</p> : null}
-      {state.success ? <p style={ok}>{state.success}</p> : null}
+      {state.error ? <p role="alert" style={err}>{state.error}</p> : null}
+      {state.success ? <p role="status" style={ok}>{state.success}</p> : null}
       <Submit />
     </form>
   );

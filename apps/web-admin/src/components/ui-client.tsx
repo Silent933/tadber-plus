@@ -45,7 +45,12 @@ const segmentLabels: Record<string, string> = {
   "payment-methods": "طرق الدفع",
   sequences: "التسلسلات",
   "users-roles": "المستخدمون والأدوار",
-  translations: "الترجمات"
+  translations: "الترجمات",
+  accounting: "المحاسبة",
+  accounts: "دليل الحسابات",
+  periods: "الفترات المالية",
+  vouchers: "السندات",
+  journals: "القيود اليومية"
 };
 
 export function Breadcrumbs() {

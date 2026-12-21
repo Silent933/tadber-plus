@@ -1,7 +1,8 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewAccounting, canManageAccounting } from "@/lib/guards";
+import { AccountingStatusBadge } from "@/components/accounting-status-badge";
 import { AccountCreateForm } from "./account-form";
 
 export default async function AccountingAccountsPage() {
@@ -22,24 +23,24 @@ export default async function AccountingAccountsPage() {
         <Link href="/app/accounting" style={{ color: "#1f6f43" }}>المحاسبة</Link>
       </div>
       <h1 style={{ marginBottom: 8 }}>دليل الحسابات</h1>
-      <p style={{ marginTop: 0, color: "#666" }}>شجرة/قائمة الحسابات (أساس P4). {canManageAccounting(ctx) ? "يمكنك الإضافة." : "وضع قراءة فقط."}</p>
+      <p style={{ marginTop: 0, color: "#666" }}>أنشئ الحسابات واعرضها مرتبة بالرمز. {canManageAccounting(ctx) ? "يمكنك الإضافة." : "وضع قراءة فقط."}</p>
 
       {canManageAccounting(ctx) ? <div style={{ marginBottom: 20 }}><AccountCreateForm /></div> : null}
 
       <section style={card}>
         <h2 style={h2}>الحسابات ({accounts?.length ?? 0})</h2>
-        {error ? <p style={{ color: "#a33" }}>تعذر تحميل الحسابات. إذا لم تُطبَّق مسودة SQL للمحاسبة بعد، هذا متوقع.</p> : null}
+        {error ? <p role="alert" style={{ color: "#a33" }}>تعذّر تحميل الحسابات. تأكد من اكتمال إعداد المحاسبة.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
             <thead><tr><th style={th}>الرمز</th><th style={th}>الاسم</th><th style={th}>النوع</th><th style={th}>الطبيعة</th><th style={th}>الحالة</th></tr></thead>
             <tbody>
               {(accounts ?? []).map((a) => (
                 <tr key={a.id}>
-                  <td style={td}>{a.code}</td>
+                  <td style={td}><bdi dir="ltr">{a.code}</bdi></td>
                   <td style={td}><div style={{ fontWeight: 600 }}>{a.name_ar}</div>{a.name_en ? <div style={{ fontSize: 12, color: "#666" }}>{a.name_en}</div> : null}</td>
                   <td style={td}>{typeLabel(String(a.type))}</td>
                   <td style={td}>{a.normal_balance === "credit" ? "دائن" : "مدين"}</td>
-                  <td style={td}>{a.is_active ? "نشط" : "موقوف"}</td>
+                  <td style={td}><AccountingStatusBadge value={a.is_active ? "active" : "inactive"} /></td>
                 </tr>
               ))}
               {!accounts?.length ? <tr><td style={td} colSpan={5}>لا توجد حسابات بعد.</td></tr> : null}
