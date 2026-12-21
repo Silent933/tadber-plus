@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/auth";
 import { hasPublicSupabaseEnv } from "@/lib/env";
 import { signOutAction } from "@/app/login/actions";
-import { canManageSettings, canUsePos, canViewAudit } from "@/lib/guards";
+import { canManageSettings, canUsePos, canViewAudit, canViewCrm } from "@/lib/guards";
 
 export default async function AppPage() {
   if (!hasPublicSupabaseEnv()) redirect("/login");
@@ -31,6 +31,7 @@ export default async function AppPage() {
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Link href="/me" style={linkBtnStyle}>صفحة /me</Link>
           {canUsePos(ctx) ? <Link href="/app/pos" style={linkBtnStyle}>نقطة البيع</Link> : null}
+          {canViewCrm(ctx) ? <Link href="/app/crm" style={linkBtnStyle}>إدارة العملاء</Link> : null}
           {canManageSettings(ctx) ? <Link href="/app/settings" style={linkBtnStyle}>إعدادات النظام</Link> : null}
           {canViewAudit(ctx) ? <Link href="/app/audit" style={secondaryLinkBtnStyle}>سجل التدقيق</Link> : null}
         </div>

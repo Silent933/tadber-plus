@@ -52,7 +52,17 @@ const segmentLabels: Record<string, string> = {
   vouchers: "السندات",
   journals: "القيود اليومية",
   reports: "التقارير المالية",
-  "auto-posting": "الترحيل التلقائي"
+  "auto-posting": "الترحيل التلقائي",
+  crm: "إدارة العملاء",
+  contacts: "جهات الاتصال",
+  leads: "العملاء المحتملون",
+  tasks: "المهام",
+  activities: "سجل التواصل",
+  appointments: "المواعيد",
+  quotes: "عروض الأسعار",
+  projects: "المشاريع",
+  attachments: "المرفقات",
+  "event-inbox": "صندوق الأحداث"
 };
 
 export function Breadcrumbs() {

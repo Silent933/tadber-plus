@@ -1,6 +1,6 @@
 ﻿import Link from "next/link";
 import type { ReactNode } from "react";
-import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit, canViewAccounting } from "@/lib/guards";
+import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit, canViewAccounting, canViewCrm } from "@/lib/guards";
 import { getLocale } from "@/lib/locale";
 import { loadTenantTranslations, makeTranslator } from "@/lib/db-translations";
 import { setLocaleAction } from "@/app/app/locale-actions";
@@ -70,6 +70,23 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             { href: "/app/accounting/journals", label: locale === "ar" ? "القيود اليومية" : "Journal entries" },
             { href: "/app/accounting/reports", label: locale === "ar" ? "التقارير المالية" : "Financial reports" },
             { href: "/app/accounting/auto-posting", label: locale === "ar" ? "الترحيل التلقائي" : "Auto posting" }
+          ]
+        }]
+      : []),
+    ...(canViewCrm(ctx)
+      ? [{
+          title: locale === "ar" ? "إدارة العملاء" : "CRM & Projects",
+          items: [
+            { href: "/app/crm", label: locale === "ar" ? "نظرة عامة" : "Overview" },
+            { href: "/app/crm/leads", label: locale === "ar" ? "العملاء المحتملون" : "Leads" },
+            { href: "/app/crm/contacts", label: locale === "ar" ? "جهات الاتصال" : "Contacts" },
+            { href: "/app/crm/tasks", label: locale === "ar" ? "المهام" : "Tasks" },
+            { href: "/app/crm/activities", label: locale === "ar" ? "سجل التواصل" : "Activity log" },
+            { href: "/app/crm/appointments", label: locale === "ar" ? "المواعيد" : "Appointments" },
+            { href: "/app/crm/quotes", label: locale === "ar" ? "عروض الأسعار" : "Quotes" },
+            { href: "/app/crm/projects", label: locale === "ar" ? "المشاريع" : "Projects" },
+            { href: "/app/crm/attachments", label: locale === "ar" ? "المرفقات" : "Attachments" },
+            { href: "/app/crm/event-inbox", label: locale === "ar" ? "صندوق الأحداث" : "Event inbox" }
           ]
         }]
       : []),

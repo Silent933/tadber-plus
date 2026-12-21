@@ -67,3 +67,11 @@ export function canCloseAccountingPeriod(ctx: SessionContext): boolean {
 export function canReopenAccountingPeriod(ctx: SessionContext): boolean {
   return hasAnyRole(ctx, ["Owner", "Admin"]);
 }
+
+export function canViewCrm(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Accountant", "Sales", "Viewer"]);
+}
+
+export function canManageCrm(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Sales"]);
+}

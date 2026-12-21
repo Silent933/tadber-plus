@@ -18,6 +18,8 @@ const APPROVE_ROLES = ["Owner", "Admin", "Manager"];
 const ACCOUNTING_READ_ROLES = ["Owner", "Admin", "Manager", "Accountant", "Viewer"];
 const ACCOUNTING_WRITE_ROLES = ["Owner", "Admin", "Manager", "Accountant"];
 const ACCOUNTING_POST_ROLES = ["Owner", "Admin", "Manager", "Accountant"];
+const CRM_READ_ROLES = ["Owner", "Admin", "Manager", "Accountant", "Sales", "Viewer"];
+const CRM_WRITE_ROLES = ["Owner", "Admin", "Manager", "Sales"];
 
 export function canRead(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, READ_ROLES); }
 export function canManageCatalog(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, MANAGE_CATALOG_ROLES); }
@@ -31,6 +33,8 @@ export function canManageAccounting(ctx: RequestContext): boolean { return isAno
 export function canPostAccounting(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ACCOUNTING_POST_ROLES); }
 export function canCloseAccountingPeriod(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager", "Accountant"]); }
 export function canReopenAccountingPeriod(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin"]); }
+export function canReadCrm(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, CRM_READ_ROLES); }
+export function canManageCrm(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, CRM_WRITE_ROLES); }
 
 // Backward-compatible names used by earlier scaffold files
 export function canReadCatalog(ctx: RequestContext): boolean { return canRead(ctx); }
