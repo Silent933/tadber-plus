@@ -1,6 +1,6 @@
 ﻿import Link from "next/link";
 import type { ReactNode } from "react";
-import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit, canViewAccounting, canViewCrm } from "@/lib/guards";
+import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit, canViewAccounting, canViewCrm, canViewHr } from "@/lib/guards";
 import { getLocale } from "@/lib/locale";
 import { loadTenantTranslations, makeTranslator } from "@/lib/db-translations";
 import { setLocaleAction } from "@/app/app/locale-actions";
@@ -87,6 +87,22 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             { href: "/app/crm/projects", label: locale === "ar" ? "المشاريع" : "Projects" },
             { href: "/app/crm/attachments", label: locale === "ar" ? "المرفقات" : "Attachments" },
             { href: "/app/crm/event-inbox", label: locale === "ar" ? "صندوق الأحداث" : "Event inbox" }
+          ]
+        }]
+      : []),
+    ...(canViewHr(ctx)
+      ? [{
+          title: locale === "ar" ? "الموارد البشرية" : "HR",
+          items: [
+            { href: "/app/hr", label: locale === "ar" ? "نظرة عامة" : "Overview" },
+            { href: "/app/hr/employees", label: locale === "ar" ? "الموظفون والعقود" : "Employees & contracts" },
+            { href: "/app/hr/shifts", label: locale === "ar" ? "الورديات والجداول" : "Shifts & schedules" },
+            { href: "/app/hr/attendance", label: locale === "ar" ? "الحضور والانصراف" : "Attendance" },
+            { href: "/app/hr/leaves", label: locale === "ar" ? "الإجازات" : "Leaves" },
+            { href: "/app/hr/advances", label: locale === "ar" ? "السلف" : "Advances" },
+            { href: "/app/hr/documents", label: locale === "ar" ? "المستندات" : "Documents" },
+            { href: "/app/hr/payroll", label: locale === "ar" ? "مسير الرواتب" : "Payroll" },
+            { href: "/app/hr/event-inbox", label: locale === "ar" ? "صندوق الأحداث" : "Event inbox" }
           ]
         }]
       : []),

@@ -9,6 +9,7 @@ import { registerMetaRoutes } from "./modules/meta/routes.ts";
 import { registerPosRoutes } from "./modules/pos/routes.ts";
 import { registerAccountingRoutes } from "./modules/accounting/routes.ts";
 import { registerCrmRoutes } from "./modules/crm/routes.ts";
+import { registerHrRoutes } from "./modules/hr/routes.ts";
 import { buildRequestContext } from "./auth/supabase-auth.ts";
 import type { RequestContext } from "./auth/types.ts";
 
@@ -67,6 +68,7 @@ export function createApp(ctx: AppContext) {
   registerPosRoutes(add);
   registerAccountingRoutes(add);
   registerCrmRoutes(add);
+  registerHrRoutes(add);
   registerMetaRoutes(add, () => routes.map((r) => ({ method: r.method, path: r.path, isPublic: r.isPublic })));
 
   async function handle(req: IncomingMessage, res: ServerResponse) {

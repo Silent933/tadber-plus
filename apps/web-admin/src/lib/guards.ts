@@ -75,3 +75,19 @@ export function canViewCrm(ctx: SessionContext): boolean {
 export function canManageCrm(ctx: SessionContext): boolean {
   return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Sales"]);
 }
+
+export function canViewHr(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Accountant", "HR Manager", "HR_Manager", "Viewer"]);
+}
+
+export function canManageHr(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "HR Manager", "HR_Manager"]);
+}
+
+export function canApproveHr(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "HR Manager", "HR_Manager"]);
+}
+
+export function canManagePayroll(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "HR Manager", "HR_Manager"]);
+}
