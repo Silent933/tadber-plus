@@ -344,7 +344,7 @@ export function PosClient(props: {
         </section>
       ) : null}
 
-      {tab === "close" ? (
+            {tab === "close" ? (
         <section style={box}>
           <h2 style={{ marginTop: 0, fontSize: 17 }}>إقفال الوردية (Z Report)</h2>
           {props.shift ? (
@@ -358,22 +358,20 @@ export function PosClient(props: {
                 </label>
                 <button type="button" onClick={doCloseShift} disabled={busy} style={primary}>إقفال الوردية</button>
               </div>
-              {zReport ? (
-                <div style={{ marginTop: 12, fontSize: 13 }}>
-                  <strong>تقرير الإقفال</strong>
-                  <p>عدد الفواتير: {String(zReport.invoice_count ?? 0)}</p>
-                  <p>إجمالي المبيعات: {asMoney(zReport.sales_total)}</p>
-                  <p>إجمالي المرتجعات: {asMoney(zReport.returns_total)}</p>
-                  <div>حسب طريقة الدفع: {(zReport.payments ?? []).map((p: any) => `${p.method}: ${asMoney(p.amount)}`).join(" | ") || "-"}</div>
-                  <button type="button" onClick={() => window.print()} style={{ ...ghost, marginTop: 8 }}>طباعة</button>
-                </div>
-              ) : null}
             </>
-          ) : <p style={{ color: "#666" }}>لا توجد وردية مفتوحة لإقفالها.</p>}
+          ) : null}
+          {zReport ? (
+            <div style={{ marginTop: 12, fontSize: 13 }}>
+              <strong>تقرير Z</strong>
+              <p>عدد الفواتير: {String(zReport.invoice_count ?? 0)}</p>
+              <p>إجمالي المبيعات: {asMoney(zReport.sales_total)}</p>
+              <p>إجمالي المرتجعات: {asMoney(zReport.returns_total)}</p>
+              <div>حسب طريقة الدفع: {(zReport.payments ?? []).map((p: any) => `${p.method}: ${asMoney(p.amount)}`).join(" | ") || "-"}</div>
+              <button type="button" onClick={() => window.print()} style={{ ...ghost, marginTop: 8 }}>طباعة</button>
+            </div>
+          ) : (!props.shift ? <p style={{ color: "#666" }}>لا توجد وردية مفتوحة ولا تقرير Z محفوظ.</p> : null)}
         </section>
-      ) : null}
-
-      {receipt ? <Receipt data={receipt} onClose={() => setReceipt(null)} /> : null}
+      ) : null}{receipt ? <Receipt data={receipt} onClose={() => setReceipt(null)} /> : null}
     </div>
   );
 }
@@ -432,3 +430,4 @@ function Receipt({ data, onClose }: { data: any; onClose: () => void }) {
     </div>
   );
 }
+
