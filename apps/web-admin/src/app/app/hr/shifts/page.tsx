@@ -37,7 +37,7 @@ export default async function HrShiftsPage() {
         {shiftsResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل الورديات. تأكد من تطبيق مخطط HR.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الاسم</th><th style={th}>من</th><th style={th}>إلى</th><th style={th}>راحة</th><th style={th}>سماح تأخير</th><th style={th}>أيام العمل</th><th style={th}>الحالة</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الاسم</th><th style={th} scope="col">من</th><th style={th} scope="col">إلى</th><th style={th} scope="col">راحة</th><th style={th} scope="col">سماح تأخير</th><th style={th} scope="col">أيام العمل</th><th style={th} scope="col">الحالة</th></tr></thead>
             <tbody>
               {(shiftsResult.data ?? []).map((s) => (
                 <tr key={s.id}>
@@ -61,7 +61,7 @@ export default async function HrShiftsPage() {
         {schedulesResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل الجداول.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الموظف</th><th style={th}>الوردية</th><th style={th}>من</th><th style={th}>إلى</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الموظف</th><th style={th} scope="col">الوردية</th><th style={th} scope="col">من</th><th style={th} scope="col">إلى</th></tr></thead>
             <tbody>
               {(schedulesResult.data ?? []).map((s) => (
                 <tr key={s.id}>

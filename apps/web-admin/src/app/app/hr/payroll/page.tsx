@@ -33,7 +33,7 @@ export default async function HrPayrollPage() {
         {runsResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل المسيرات. تأكد من تطبيق مخطط HR.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الشهر</th><th style={th}>الحالة</th><th style={th}>الإجمالي</th><th style={th}>السلف</th><th style={th}>الصافي</th><th style={th}>إجراء</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الشهر</th><th style={th} scope="col">الحالة</th><th style={th} scope="col">الإجمالي</th><th style={th} scope="col">السلف</th><th style={th} scope="col">الصافي</th><th style={th} scope="col">إجراء</th></tr></thead>
             <tbody>
               {(runsResult.data ?? []).map((r) => (
                 <tr key={r.id}>
@@ -60,7 +60,7 @@ export default async function HrPayrollPage() {
         {itemsResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل البنود.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الموظف</th><th style={th}>الأساسي</th><th style={th}>إضافي</th><th style={th}>سلف</th><th style={th}>الصافي</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الموظف</th><th style={th} scope="col">الأساسي</th><th style={th} scope="col">إضافي</th><th style={th} scope="col">سلف</th><th style={th} scope="col">الصافي</th></tr></thead>
             <tbody>
               {(itemsResult.data ?? []).map((it) => (
                 <tr key={it.id}>

@@ -33,7 +33,7 @@ export default async function HrAdvancesPage() {
         {advancesResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل السلف. تأكد من تطبيق مخطط HR.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الموظف</th><th style={th}>المبلغ</th><th style={th}>التاريخ</th><th style={th}>الحالة</th><th style={th}>ملاحظة</th><th style={th}>إجراء</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الموظف</th><th style={th} scope="col">المبلغ</th><th style={th} scope="col">التاريخ</th><th style={th} scope="col">الحالة</th><th style={th} scope="col">ملاحظة</th><th style={th} scope="col">إجراء</th></tr></thead>
             <tbody>
               {(advancesResult.data ?? []).map((a) => (
                 <tr key={a.id}>

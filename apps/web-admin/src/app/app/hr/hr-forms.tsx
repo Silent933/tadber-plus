@@ -226,7 +226,7 @@ export function PayrollGenerateForm({ branches }: { branches: Option[] }) {
   return (
     <form action={action} style={{ display: "grid", gap: 12 }}>
       <div style={grid}>
-        <label style={label}>شهر المسير<input name="period_month" type="date" required style={input} dir="ltr" /></label>
+        <label style={label}>شهر المسير (اليوم الأول من الشهر)<input name="period_month" type="date" required style={input} dir="ltr" title="مثال: 2026-12-01" /></label>
         <label style={label}>الفرع<Select name="branch_id" options={branches} placeholder="كل الفروع" /></label>
         <label style={label}>العملة<input name="currency_code" defaultValue="USD" style={input} dir="ltr" /></label>
         <label style={label}>ملاحظات<input name="notes" style={input} /></label>

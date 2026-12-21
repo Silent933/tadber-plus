@@ -37,7 +37,7 @@ export default async function HrAttendancePage() {
         {logsResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل السجل. تأكد من تطبيق مخطط HR.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الموظف</th><th style={th}>التاريخ</th><th style={th}>الدخول</th><th style={th}>الخروج</th><th style={th}>الطريقة</th><th style={th}>الحالة</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الموظف</th><th style={th} scope="col">التاريخ</th><th style={th} scope="col">الدخول</th><th style={th} scope="col">الخروج</th><th style={th} scope="col">الطريقة</th><th style={th} scope="col">الحالة</th></tr></thead>
             <tbody>
               {(logsResult.data ?? []).map((l) => (
                 <tr key={l.id}>
@@ -61,7 +61,7 @@ export default async function HrAttendancePage() {
         <p style={muted}>يُحدَّث تلقائيًا من سجلات الحضور عند الدخول/الخروج أو اعتماد إجازة.</p>
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الموظف</th><th style={th}>التاريخ</th><th style={th}>المجدول</th><th style={th}>العمل</th><th style={th}>تأخير</th><th style={th}>إضافي</th><th style={th}>الحالة</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الموظف</th><th style={th} scope="col">التاريخ</th><th style={th} scope="col">المجدول</th><th style={th} scope="col">العمل</th><th style={th} scope="col">تأخير</th><th style={th} scope="col">إضافي</th><th style={th} scope="col">الحالة</th></tr></thead>
             <tbody>
               {(daysResult.data ?? []).map((d) => (
                 <tr key={d.id}>

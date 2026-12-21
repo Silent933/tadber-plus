@@ -52,7 +52,7 @@ export default async function HrLeavesPage() {
         {leavesResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل الطلبات.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الموظف</th><th style={th}>النوع</th><th style={th}>من</th><th style={th}>إلى</th><th style={th}>الأيام</th><th style={th}>الحالة</th><th style={th}>إجراء</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الموظف</th><th style={th} scope="col">النوع</th><th style={th} scope="col">من</th><th style={th} scope="col">إلى</th><th style={th} scope="col">الأيام</th><th style={th} scope="col">الحالة</th><th style={th} scope="col">إجراء</th></tr></thead>
             <tbody>
               {(leavesResult.data ?? []).map((r) => (
                 <tr key={r.id}>

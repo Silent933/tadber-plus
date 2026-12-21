@@ -43,7 +43,7 @@ export default async function HrEmployeesPage() {
         {employeesResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل الموظفين. تأكد من تطبيق مخطط HR.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الرمز</th><th style={th}>الاسم</th><th style={th}>المسمى</th><th style={th}>التوظيف</th><th style={th}>الراتب</th><th style={th}>الحالة</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الرمز</th><th style={th} scope="col">الاسم</th><th style={th} scope="col">المسمى</th><th style={th} scope="col">التوظيف</th><th style={th} scope="col">الراتب</th><th style={th} scope="col">الحالة</th></tr></thead>
             <tbody>
               {(employeesResult.data ?? []).map((e) => (
                 <tr key={e.id}>
@@ -66,7 +66,7 @@ export default async function HrEmployeesPage() {
         {contractsResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل العقود.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الموظف</th><th style={th}>النوع</th><th style={th}>البداية</th><th style={th}>النهاية</th><th style={th}>الراتب</th><th style={th}>الحالة</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الموظف</th><th style={th} scope="col">النوع</th><th style={th} scope="col">البداية</th><th style={th} scope="col">النهاية</th><th style={th} scope="col">الراتب</th><th style={th} scope="col">الحالة</th></tr></thead>
             <tbody>
               {(contractsResult.data ?? []).map((c) => (
                 <tr key={c.id}>

@@ -25,7 +25,7 @@ export default async function HrEventInboxPage() {
         {inboxResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل الأحداث. تأكد من تطبيق مخطط HR.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>النوع</th><th style={th}>معرّف الحدث</th><th style={th}>الحالة</th><th style={th}>الوقت</th><th style={th}>التفاصيل</th></tr></thead>
+            <thead><tr><th style={th} scope="col">النوع</th><th style={th} scope="col">معرّف الحدث</th><th style={th} scope="col">الحالة</th><th style={th} scope="col">الوقت</th><th style={th} scope="col">التفاصيل</th></tr></thead>
             <tbody>
               {(inboxResult.data ?? []).map((e) => (
                 <tr key={e.id}>

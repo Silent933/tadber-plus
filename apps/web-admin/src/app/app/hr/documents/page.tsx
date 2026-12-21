@@ -33,7 +33,7 @@ export default async function HrDocumentsPage() {
         {documentsResult.error ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل المستندات. تأكد من تطبيق مخطط HR.</p> : null}
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
-            <thead><tr><th style={th}>الموظف</th><th style={th}>النوع</th><th style={th}>الملف</th><th style={th}>الانتهاء</th></tr></thead>
+            <thead><tr><th style={th} scope="col">الموظف</th><th style={th} scope="col">النوع</th><th style={th} scope="col">الملف</th><th style={th} scope="col">الانتهاء</th></tr></thead>
             <tbody>
               {(documentsResult.data ?? []).map((d) => (
                 <tr key={d.id}>
