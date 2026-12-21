@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageAccounting } from "@/lib/guards";
 import { writeAuditLog } from "@/lib/audit";
+import { friendlyAccountingError } from "../action-errors";
 
 export type VoucherActionState = { error?: string; success?: string; result?: unknown };
 function text(v: FormDataEntryValue | null) { return typeof v === "string" ? v.trim() : ""; }
@@ -34,7 +35,7 @@ export async function createVoucherAction(_prev: VoucherActionState, formData: F
       status: "posted",
     },
   });
-  if (error) return { error: error.message };
+  if (error) return { error: friendlyAccountingError(error.message) };
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: `accounting.voucher.${voucherType}.create`, entityType: "voucher", entityId: (data as any)?.voucher_id ?? null, after: data });
   revalidatePath("/app/accounting/vouchers");
   revalidatePath("/app/accounting/journals");

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageAccounting } from "@/lib/guards";
 import { writeAuditLog } from "@/lib/audit";
+import { friendlyAccountingError } from "../action-errors";
 
 export type JournalActionState = { error?: string; success?: string; result?: unknown };
 function text(v: FormDataEntryValue | null) { return typeof v === "string" ? v.trim() : ""; }
@@ -32,7 +33,7 @@ export async function createJournalAction(_prev: JournalActionState, formData: F
       lines,
     },
   });
-  if (error) return { error: error.message };
+  if (error) return { error: friendlyAccountingError(error.message) };
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "accounting.journal.create", entityType: "journal_entry", entityId: (data as any)?.journal_entry_id ?? null, after: data });
   revalidatePath("/app/accounting/journals");
   return { success: "تم إنشاء القيد (مسودة).", result: data };
@@ -45,7 +46,7 @@ export async function postJournalAction(_prev: JournalActionState, formData: For
   if (!id) return { error: "journal_entry_id مطلوب." };
   const supabase = createClient();
   const { data, error } = await supabase.rpc("accounting_post_journal", { p: { tenant_id: ctx.profile.tenant_id, journal_entry_id: id } });
-  if (error) return { error: error.message };
+  if (error) return { error: friendlyAccountingError(error.message) };
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "accounting.journal.post", entityType: "journal_entry", entityId: id, after: data });
   revalidatePath("/app/accounting/journals");
   return { success: "تم ترحيل القيد.", result: data };
@@ -59,7 +60,7 @@ export async function reverseJournalAction(_prev: JournalActionState, formData: 
   if (!id) return { error: "journal_entry_id مطلوب." };
   const supabase = createClient();
   const { data, error } = await supabase.rpc("accounting_reverse_journal", { p: { tenant_id: ctx.profile.tenant_id, journal_entry_id: id, reason: reason || null } });
-  if (error) return { error: error.message };
+  if (error) return { error: friendlyAccountingError(error.message) };
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "accounting.journal.reverse", entityType: "journal_entry", entityId: id, after: data });
   revalidatePath("/app/accounting/journals");
   return { success: "تم إنشاء قيد عكسي.", result: data };
