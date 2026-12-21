@@ -15,6 +15,9 @@ const READ_ROLES = ["Owner", "Admin", "Manager", "Inventory Manager", "Accountan
 const MANAGE_CATALOG_ROLES = ["Owner", "Admin", "Manager", "Inventory Manager"];
 const MANAGE_INVENTORY_ROLES = ["Owner", "Admin", "Manager", "Inventory Manager"];
 const APPROVE_ROLES = ["Owner", "Admin", "Manager"];
+const ACCOUNTING_READ_ROLES = ["Owner", "Admin", "Manager", "Accountant", "Viewer"];
+const ACCOUNTING_WRITE_ROLES = ["Owner", "Admin", "Manager", "Accountant"];
+const ACCOUNTING_POST_ROLES = ["Owner", "Admin", "Manager", "Accountant"];
 
 export function canRead(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, READ_ROLES); }
 export function canManageCatalog(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, MANAGE_CATALOG_ROLES); }
@@ -23,6 +26,10 @@ export function canManageInventory(ctx: RequestContext): boolean { return isAnon
 export function canApproveInventory(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, APPROVE_ROLES); }
 export function canOverrideNegativeStock(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager"]); }
 export function canUsePos(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager", "Cashier", "Sales"]); }
+export function canReadAccounting(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ACCOUNTING_READ_ROLES); }
+export function canManageAccounting(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ACCOUNTING_WRITE_ROLES); }
+export function canPostAccounting(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ACCOUNTING_POST_ROLES); }
+export function canCloseAccountingPeriod(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, ["Owner", "Admin", "Manager"]); }
 
 // Backward-compatible names used by earlier scaffold files
 export function canReadCatalog(ctx: RequestContext): boolean { return canRead(ctx); }

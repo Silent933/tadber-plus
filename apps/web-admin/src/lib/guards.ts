@@ -51,3 +51,11 @@ export function canManageInventory(ctx: SessionContext): boolean {
 export function canUsePos(ctx: SessionContext): boolean {
   return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Cashier", "Sales"]);
 }
+
+export function canViewAccounting(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Accountant", "Viewer"]);
+}
+
+export function canManageAccounting(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Accountant"]);
+}

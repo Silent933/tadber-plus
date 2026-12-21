@@ -1,6 +1,6 @@
 ﻿import Link from "next/link";
 import type { ReactNode } from "react";
-import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit } from "@/lib/guards";
+import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit, canViewAccounting } from "@/lib/guards";
 import { getLocale } from "@/lib/locale";
 import { loadTenantTranslations, makeTranslator } from "@/lib/db-translations";
 import { setLocaleAction } from "@/app/app/locale-actions";
@@ -58,6 +58,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       : []),
     ...(canManageSettings(ctx)
       ? [{ title: t("settings"), items: [{ href: "/app/settings", label: t("settings") }, { href: "/app/settings/translations", label: locale === "ar" ? "الترجمات" : "Translations" }] }]
+      : []),
+    ...(canViewAccounting(ctx)
+      ? [{
+          title: locale === "ar" ? "المحاسبة" : "Accounting",
+          items: [
+            { href: "/app/accounting", label: locale === "ar" ? "المحاسبة" : "Accounting" },
+            { href: "/app/accounting/accounts", label: locale === "ar" ? "دليل الحسابات" : "Chart of accounts" }
+          ]
+        }]
       : []),
     ...(canViewAudit(ctx) ? [{ title: t("audit"), items: [{ href: "/app/audit", label: t("audit") }] }] : [])
   ];

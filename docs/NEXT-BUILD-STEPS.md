@@ -135,6 +135,14 @@
 - Browser audit PASS on deployed `tadberplus/main`: all 35 app/auth routes at 375px and 1440px, plus key routes at 360px/414px/768px/1024px/1920px; `document.scrollWidth === clientWidth` and no layout element outside the viewport outside intentional scroll containers.
 - Mobile drawer verified: opens, closes via backdrop, and auto-closes after route change. Standard documented in `docs/RESPONSIVE-UI.md`.
 
+
+### Step 10.1 - P4 Accounting foundation started (2026-12-21, P4-A1)
+- Started P4 (Accounting) after P2/P3 smoke evidence. Scope of this slice: foundation only (no SQL applied).
+- Added core accounting module scaffold: `services/core/src/modules/accounting/{routes.ts,repository.ts}` + registered in `services/core/src/app.ts` + RBAC helpers in `services/core/src/auth/rbac.ts`.
+- Added web-admin accounting pages: `/app/accounting` and `/app/accounting/accounts` (list + create account form/server action) and nav/guards wiring.
+- SQL DRAFT ONLY (user must apply manually, then share Results/errors): `supabase/migrations/202612220001_p4_accounting_schema_draft.sql` (accounts/fiscal_periods/journal_entries/journal_lines/vouchers/voucher_lines/accounting_event_inbox + RLS draft).
+- Verification: `npm run check:core` PASS (78 routes), `npx tsc --noEmit -p apps/web-admin/tsconfig.json` PASS, `npm run lint:web` PASS (existing next/image warning only), `npm run build:web` PASS.
+- Next: user applies SQL draft and shares result; then continue P4-A2 (periods/vouchers/journals CRUD+post RPC) and smoke.
 ### Step 9.6 — P2/P3 authenticated browser smoke (2026-12-20/21)
 - Count session `96fea34a...` line saved, submitted, approved; stock and ledger verified (+118, main 228 / secondary 10); audit actions verified. Evidence in `docs/P2-EXECUTION-LOG.md` Slice 12.
 - Batches and alerts pages load and render correctly with 0 rows; no runtime errors. Gap: no create-batch UI/RPC in current scope (batches are only updated when already present).
