@@ -24,6 +24,8 @@ const HR_READ_ROLES = ["Owner", "Admin", "Manager", "Accountant", "HR Manager", 
 const HR_WRITE_ROLES = ["Owner", "Admin", "Manager", "HR Manager", "HR_Manager"];
 const HR_APPROVE_ROLES = ["Owner", "Admin", "Manager", "HR Manager", "HR_Manager"];
 const HR_PAYROLL_ROLES = ["Owner", "Admin", "HR Manager", "HR_Manager"];
+const NOTIFICATIONS_READ_ROLES = ["Owner", "Admin", "Manager", "Accountant", "Sales", "HR Manager", "HR_Manager", "Viewer"];
+const NOTIFICATIONS_WRITE_ROLES = ["Owner", "Admin", "Manager"];
 
 export function canRead(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, READ_ROLES); }
 export function canManageCatalog(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, MANAGE_CATALOG_ROLES); }
@@ -43,6 +45,8 @@ export function canReadHr(ctx: RequestContext): boolean { return isAnonymous(ctx
 export function canManageHr(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, HR_WRITE_ROLES); }
 export function canApproveHr(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, HR_APPROVE_ROLES); }
 export function canManagePayroll(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, HR_PAYROLL_ROLES); }
+export function canReadNotifications(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, NOTIFICATIONS_READ_ROLES); }
+export function canManageNotifications(ctx: RequestContext): boolean { return isAnonymous(ctx) || hasRole(ctx, NOTIFICATIONS_WRITE_ROLES); }
 
 // Backward-compatible names used by earlier scaffold files
 export function canReadCatalog(ctx: RequestContext): boolean { return canRead(ctx); }

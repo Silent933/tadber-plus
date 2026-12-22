@@ -1,6 +1,6 @@
 ﻿import Link from "next/link";
 import type { ReactNode } from "react";
-import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit, canViewAccounting, canViewCrm, canViewHr } from "@/lib/guards";
+import { requireAuthedContext, canManageCatalog, canManageInventory, canManageSettings, canUsePos, canViewAudit, canViewAccounting, canViewCrm, canViewHr, canViewNotifications } from "@/lib/guards";
 import { getLocale } from "@/lib/locale";
 import { loadTenantTranslations, makeTranslator } from "@/lib/db-translations";
 import { setLocaleAction } from "@/app/app/locale-actions";
@@ -103,6 +103,21 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             { href: "/app/hr/documents", label: locale === "ar" ? "المستندات" : "Documents" },
             { href: "/app/hr/payroll", label: locale === "ar" ? "مسير الرواتب" : "Payroll" },
             { href: "/app/hr/event-inbox", label: locale === "ar" ? "صندوق الأحداث" : "Event inbox" }
+          ]
+        }]
+      : []),
+    ...(canViewNotifications(ctx)
+      ? [{
+          title: locale === "ar" ? "التنبيهات والتكاملات" : "Notifications",
+          items: [
+            { href: "/app/notifications", label: locale === "ar" ? "نظرة عامة" : "Overview" },
+            { href: "/app/notifications/templates", label: locale === "ar" ? "القوالب" : "Templates" },
+            { href: "/app/notifications/providers", label: locale === "ar" ? "مزودو الإرسال" : "Providers" },
+            { href: "/app/notifications/subscriptions", label: locale === "ar" ? "الاشتراكات بالأحداث" : "Subscriptions" },
+            { href: "/app/notifications/jobs", label: locale === "ar" ? "طابور الإرسال" : "Job queue" },
+            { href: "/app/notifications/logs", label: locale === "ar" ? "سجل الإرسال" : "Delivery logs" },
+            { href: "/app/notifications/events", label: locale === "ar" ? "الأحداث والمزامنة" : "Events & sync" },
+            { href: "/app/notifications/webhooks", label: locale === "ar" ? "Webhooks" : "Webhooks" }
           ]
         }]
       : []),

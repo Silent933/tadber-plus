@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/auth";
 import { hasPublicSupabaseEnv } from "@/lib/env";
 import { signOutAction } from "@/app/login/actions";
-import { canManageSettings, canUsePos, canViewAudit, canViewCrm, canViewHr } from "@/lib/guards";
+import { canManageSettings, canUsePos, canViewAudit, canViewCrm, canViewHr, canViewNotifications } from "@/lib/guards";
 
 export default async function AppPage() {
   if (!hasPublicSupabaseEnv()) redirect("/login");
@@ -33,6 +33,7 @@ export default async function AppPage() {
           {canUsePos(ctx) ? <Link href="/app/pos" style={linkBtnStyle}>نقطة البيع</Link> : null}
           {canViewCrm(ctx) ? <Link href="/app/crm" style={linkBtnStyle}>إدارة العملاء</Link> : null}
           {canViewHr(ctx) ? <Link href="/app/hr" style={linkBtnStyle}>الموارد البشرية</Link> : null}
+          {canViewNotifications(ctx) ? <Link href="/app/notifications" style={linkBtnStyle}>التنبيهات والتكاملات</Link> : null}
           {canManageSettings(ctx) ? <Link href="/app/settings" style={linkBtnStyle}>إعدادات النظام</Link> : null}
           {canViewAudit(ctx) ? <Link href="/app/audit" style={secondaryLinkBtnStyle}>سجل التدقيق</Link> : null}
         </div>

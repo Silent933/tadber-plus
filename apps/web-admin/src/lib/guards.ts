@@ -91,3 +91,11 @@ export function canApproveHr(ctx: SessionContext): boolean {
 export function canManagePayroll(ctx: SessionContext): boolean {
   return hasAnyRole(ctx, ["Owner", "Admin", "HR Manager", "HR_Manager"]);
 }
+
+export function canViewNotifications(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager", "Accountant", "Sales", "HR Manager", "HR_Manager", "Viewer"]);
+}
+
+export function canManageNotifications(ctx: SessionContext): boolean {
+  return hasAnyRole(ctx, ["Owner", "Admin", "Manager"]);
+}
