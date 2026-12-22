@@ -235,7 +235,7 @@ export async function pullEventsAction(_prev: NotificationsActionState, _formDat
   await audit(ctx, "notifications.events.pull", "notifications_event_inbox", null, data);
   revalidateAll();
   const enqueued = (data as { enqueued_events?: number } | null)?.enqueued_events ?? 0;
-  return { success: `تم فحص صناديق الأحداث وإنشاء ${enqueued} مهمة جديدة.`, result: data };
+  return { success: `تم فحص صناديق الأحداث واستهلاك ${enqueued} حدث جديد.`, result: data };
 }
 
 export async function scanLowStockAction(_prev: NotificationsActionState, _formData: FormData): Promise<NotificationsActionState> {
@@ -268,6 +268,7 @@ export async function processPendingAction(_prev: NotificationsActionState, form
   const jobs = ((data as { jobs?: ClaimedJob[] } | null)?.jobs ?? []) as ClaimedJob[];
   let sent = 0;
   let failed = 0;
+  const resultErrors: string[] = [];
 
   for (const job of jobs) {
     let providerType: ProviderType = "stub";
@@ -308,13 +309,18 @@ export async function processPendingAction(_prev: NotificationsActionState, form
         error: delivery.error,
       },
     });
-    if (resultError) failed += 1;
-    else if (delivery.ok) sent += 1;
+    if (resultError) {
+      failed += 1;
+      resultErrors.push(friendlyNotificationsError(resultError.message));
+    } else if (delivery.ok) sent += 1;
     else failed += 1;
   }
 
   await audit(ctx, "notifications.jobs.process", "notifications_job", null, { claimed: jobs.length, sent, failed });
   revalidateAll();
+  if (resultErrors.length) {
+    return { error: `تعذّر تسجيل نتيجة ${resultErrors.length} مهمة: ${resultErrors[0]}`, result: { claimed: jobs.length, sent, failed } };
+  }
   return { success: `تمت المعالجة: ${sent} تم إرسالها، ${failed} فاشلة/قيد إعادة المحاولة.`, result: { claimed: jobs.length, sent, failed } };
 }
 
