@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewNotifications, canManageNotifications } from "@/lib/guards";
 import { EnqueueEventForm, PullEventsForm, ScanLowStockForm } from "../notifications-forms";
-import { backRow, badgeColor, card, clamp, displayDate, h2, link, main, statusLabel, table, td, th } from "../ui";
+import { backRow, card, clamp, displayDate, h2, link, main, statusCellStyle, statusLabel, table, tableScrollProps, td, th } from "../ui";
 
 export default async function EventsPage() {
   const ctx = await requireAuthedContext();
@@ -39,7 +39,7 @@ export default async function EventsPage() {
 
       <section style={card}>
         <h2 style={h2}>الأحداث المستهلكة ({data?.length ?? 0})</h2>
-        <div style={{ overflowX: "auto" }}>
+        <div {...tableScrollProps("جدول الأحداث المستهلكة، قابل للتمرير أفقيًا")}>
           <table style={table}>
             <thead><tr>{["المصدر", "نوع الحدث", "معرّف الحدث", "الحالة", "البيانات", "التاريخ"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
             <tbody>
@@ -48,7 +48,7 @@ export default async function EventsPage() {
                   <td style={td}>{row.source}</td>
                   <td style={{ ...td, direction: "ltr" }}><strong>{row.event_type}</strong></td>
                   <td style={{ ...td, ...clamp, direction: "ltr" }}>{row.event_id}</td>
-                  <td style={{ ...td, color: badgeColor(row.status) }}>{statusLabel(row.status)}</td>
+                  <td style={statusCellStyle(row.status)}>{statusLabel(row.status)}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr", fontSize: 12 }}>{JSON.stringify(row.payload_json ?? {})}</td>
                   <td style={td}>{displayDate(row.created_at)}</td>
                 </tr>

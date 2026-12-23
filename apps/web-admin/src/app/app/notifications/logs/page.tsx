@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewNotifications } from "@/lib/guards";
-import { backRow, badgeColor, card, clamp, displayDate, h2, link, main, statusLabel, table, td, th } from "../ui";
+import { backRow, card, clamp, displayDate, h2, link, main, statusCellStyle, statusLabel, table, tableScrollProps, td, th } from "../ui";
 
 export default async function LogsPage() {
   const ctx = await requireAuthedContext();
@@ -22,7 +22,7 @@ export default async function LogsPage() {
 
       <section style={card}>
         <h2 style={h2}>السجل ({data?.length ?? 0})</h2>
-        <div style={{ overflowX: "auto" }}>
+        <div {...tableScrollProps("جدول سجل الإرسال، قابل للتمرير أفقيًا")}>
           <table style={table}>
             <thead><tr>{["التاريخ", "القناة", "الحالة", "معرّف المزود", "الحدث", "النتيجة", "الخطأ"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
             <tbody>
@@ -30,11 +30,11 @@ export default async function LogsPage() {
                 <tr key={row.id}>
                   <td style={td}>{displayDate(row.created_at)}</td>
                   <td style={td}>{statusLabel(row.channel)}</td>
-                  <td style={{ ...td, color: badgeColor(row.status), whiteSpace: "nowrap" }}>{statusLabel(row.status)}</td>
+                  <td style={statusCellStyle(row.status)}>{statusLabel(row.status)}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr" }}>{row.provider_message_id || "-"}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr" }}>{row.event_id || "-"}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr", fontSize: 12 }}>{JSON.stringify(row.response_json ?? {})}</td>
-                  <td style={{ ...td, ...clamp, color: "#b42318" }}>{row.error || "-"}</td>
+                  <td style={{ ...td, ...clamp, color: row.error ? "#b42318" : undefined }}>{row.error || "-"}</td>
                 </tr>
               ))}
             </tbody>

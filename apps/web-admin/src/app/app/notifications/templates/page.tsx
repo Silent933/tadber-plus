@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewNotifications, canManageNotifications } from "@/lib/guards";
 import { TemplateForm, ToggleTemplateForm } from "../notifications-forms";
-import { backRow, badgeColor, card, clamp, displayDate, h2, link, main, statusLabel, table, td, th } from "../ui";
+import { backRow, card, clamp, displayDate, h2, link, main, statusCellStyle, statusLabel, table, tableScrollProps, td, th } from "../ui";
 
 export default async function TemplatesPage() {
   const ctx = await requireAuthedContext();
@@ -25,7 +25,7 @@ export default async function TemplatesPage() {
 
       <section style={card}>
         <h2 style={h2}>القوالب ({data?.length ?? 0})</h2>
-        <div style={{ overflowX: "auto" }}>
+        <div {...tableScrollProps("جدول قوالب الإشعارات، قابل للتمرير أفقيًا")}>
           <table style={table}>
             <thead><tr>{["الاسم", "القناة", "الموضوع", "النص", "المتغيرات", "الحالة", "تاريخ الإنشاء", "إجراء"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
             <tbody>
@@ -36,7 +36,7 @@ export default async function TemplatesPage() {
                   <td style={td}>{row.subject || "-"}</td>
                   <td style={{ ...td, ...clamp }}>{row.body}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr" }}>{Array.isArray(row.variables_json) ? row.variables_json.join(", ") : "-"}</td>
-                  <td style={{ ...td, color: badgeColor(row.is_active ? "active" : "inactive") }}>{statusLabel(row.is_active ? "active" : "inactive")}</td>
+                  <td style={statusCellStyle(row.is_active ? "active" : "inactive")}>{statusLabel(row.is_active ? "active" : "inactive")}</td>
                   <td style={td}>{displayDate(row.created_at)}</td>
                   <td style={td}>{canManage ? <ToggleTemplateForm id={row.id} isActive={row.is_active} /> : "-"}</td>
                 </tr>

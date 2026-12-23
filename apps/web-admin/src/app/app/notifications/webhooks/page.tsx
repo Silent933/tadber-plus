@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewNotifications, canManageNotifications } from "@/lib/guards";
 import { getNotificationsOptions } from "../data";
 import { CaptureWebhookForm } from "../notifications-forms";
-import { backRow, badgeColor, card, clamp, displayDate, h2, link, main, muted, statusLabel, table, td, th } from "../ui";
+import { backRow, card, clamp, displayDate, h2, link, main, muted, statusCellStyle, statusLabel, table, tableScrollProps, td, th } from "../ui";
 
 export default async function WebhooksPage() {
   const ctx = await requireAuthedContext();
@@ -36,7 +36,7 @@ export default async function WebhooksPage() {
 
       <section style={card}>
         <h2 style={h2}>الاستدعاءات الواردة ({result.data?.length ?? 0})</h2>
-        <div style={{ overflowX: "auto" }}>
+        <div {...tableScrollProps("جدول استدعاءات Webhooks، قابل للتمرير أفقيًا")}>
           <table style={table}>
             <thead><tr>{["الاستلام", "المزود", "معرّف الرسالة", "الحدث", "الحالة", "الحمولة", "الخطأ"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
             <tbody>
@@ -46,9 +46,9 @@ export default async function WebhooksPage() {
                   <td style={td}>{row.provider_id ? providers.get(row.provider_id) ?? row.provider_id : "عام"}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr" }}>{row.provider_message_id || "-"}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr" }}>{row.event_id || "-"}</td>
-                  <td style={{ ...td, color: badgeColor(row.status), whiteSpace: "nowrap" }}>{statusLabel(row.status)}</td>
+                  <td style={statusCellStyle(row.status)}>{statusLabel(row.status)}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr", fontSize: 12 }}>{JSON.stringify(row.payload_json ?? {})}</td>
-                  <td style={{ ...td, ...clamp, color: "#b42318" }}>{row.error || "-"}</td>
+                  <td style={{ ...td, ...clamp, color: row.error ? "#b42318" : undefined }}>{row.error || "-"}</td>
                 </tr>
               ))}
             </tbody>

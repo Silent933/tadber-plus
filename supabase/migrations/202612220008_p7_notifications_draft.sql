@@ -140,7 +140,7 @@ create table if not exists public.notifications_jobs (
   last_error text,
   idempotency_key text,
   scheduled_at timestamptz not null default now(),
-  next_attempt_at timestamptz not null default now(),
+  next_attempt_at timestamptz default now(),
   claimed_at timestamptz,
   sent_at timestamptz,
   created_by uuid references public.users(id) on delete set null,
@@ -150,6 +150,9 @@ create table if not exists public.notifications_jobs (
   constraint notifications_jobs_status_check check (status in ('queued','processing','sent','failed','cancelled')),
   constraint notifications_jobs_max_attempts_check check (max_attempts between 1 and 10)
 );
+-- Safe idempotent repair for databases where an earlier draft had NOT NULL here.
+alter table public.notifications_jobs alter column next_attempt_at drop not null;
+
 create unique index if not exists uq_notifications_jobs_tenant_idempotency
   on public.notifications_jobs(tenant_id, idempotency_key) where idempotency_key is not null;
 create index if not exists idx_notifications_jobs_tenant_queue
@@ -186,8 +189,10 @@ create table if not exists public.notifications_webhook_inbox (
   created_at timestamptz not null default now(),
   constraint notifications_webhook_status_check check (status in ('received','processed','failed','duplicate'))
 );
+-- NULL provider_id must still deduplicate (Postgres treats NULLs as distinct in unique indexes).
+drop index if exists uq_notifications_webhook_tenant_provider_msg;
 create unique index if not exists uq_notifications_webhook_tenant_provider_msg
-  on public.notifications_webhook_inbox(tenant_id, provider_id, provider_message_id)
+  on public.notifications_webhook_inbox(tenant_id, coalesce(provider_id, '00000000-0000-0000-0000-000000000000'::uuid), provider_message_id)
   where provider_message_id is not null;
 create index if not exists idx_notifications_webhook_tenant_created
   on public.notifications_webhook_inbox(tenant_id, created_at desc);
@@ -571,8 +576,11 @@ begin
        set status = 'processing', claimed_at = now(), attempts = attempts + 1, updated_at = now()
      where j.id in (
        select id from public.notifications_jobs
-        where tenant_id = v_tenant and status = 'queued'
-          and (next_attempt_at is null or next_attempt_at <= now())
+        where tenant_id = v_tenant
+          and (
+            (status = 'queued' and (next_attempt_at is null or next_attempt_at <= now()))
+            or (status = 'processing' and claimed_at < now() - interval '2 minutes')
+          )
         order by scheduled_at asc, created_at asc
         limit v_limit
         for update skip locked
@@ -671,9 +679,17 @@ begin
     raise exception 'not authorized for notifications';
   end if;
 
+  if v_msg is not null then
+    select * into v_row from public.notifications_webhook_inbox
+     where tenant_id = v_tenant and provider_id is not distinct from v_provider and provider_message_id = v_msg limit 1;
+    if found then
+      return jsonb_build_object('status','duplicate','webhook',to_jsonb(v_row));
+    end if;
+  end if;
+
   insert into public.notifications_webhook_inbox (tenant_id,provider_id,provider_message_id,event_id,payload_json,status)
   values (v_tenant,v_provider,v_msg,(p->>'event_id')::uuid,coalesce(p->'payload_json','{}'::jsonb),'received')
-  on conflict (tenant_id, provider_id, provider_message_id) where provider_message_id is not null do nothing
+  on conflict (tenant_id, coalesce(provider_id, '00000000-0000-0000-0000-000000000000'::uuid), provider_message_id) where provider_message_id is not null do nothing
   returning * into v_row;
 
   if v_row.id is null then

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewNotifications, canManageNotifications } from "@/lib/guards";
 import { ProcessPendingForm, RetryJobForm } from "../notifications-forms";
-import { backRow, badgeColor, card, clamp, displayDate, h2, link, main, maskRecipient, statusLabel, table, td, th } from "../ui";
+import { backRow, card, clamp, displayDate, h2, link, main, maskRecipient, statusCellStyle, statusLabel, table, tableScrollProps, td, th } from "../ui";
 
 export default async function JobsPage() {
   const ctx = await requireAuthedContext();
@@ -25,7 +25,7 @@ export default async function JobsPage() {
 
       <section style={card}>
         <h2 style={h2}>المهام ({data?.length ?? 0})</h2>
-        <div style={{ overflowX: "auto" }}>
+        <div {...tableScrollProps("جدول مهام الإرسال، قابل للتمرير أفقيًا")}>
           <table style={table}>
             <thead><tr>{["القناة", "المستلم", "الرسالة", "الحالة", "المحاولات", "المحاولة التالية", "الخطأ", "تاريخ الإنشاء", "إجراء"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
             <tbody>
@@ -34,10 +34,10 @@ export default async function JobsPage() {
                   <td style={td}>{statusLabel(row.channel)}</td>
                   <td style={{ ...td, direction: "ltr" }}>{maskRecipient(row.recipient)}</td>
                   <td style={{ ...td, ...clamp }}>{String(row.payload_json?.message ?? row.event_id ?? "-")}</td>
-                  <td style={{ ...td, color: badgeColor(row.status), whiteSpace: "nowrap" }}>{statusLabel(row.status)}</td>
+                  <td style={statusCellStyle(row.status)}>{statusLabel(row.status)}</td>
                   <td style={{ ...td, direction: "ltr" }}>{row.attempts}/{row.max_attempts}</td>
                   <td style={td}>{row.status === "queued" ? displayDate(row.next_attempt_at) : "-"}</td>
-                  <td style={{ ...td, ...clamp, color: "#b42318" }}>{row.last_error || "-"}</td>
+                  <td style={{ ...td, ...clamp, color: row.last_error ? "#b42318" : undefined }}>{row.last_error || "-"}</td>
                   <td style={td}>{displayDate(row.created_at)}</td>
                   <td style={td}>{canManage && ["failed", "cancelled"].includes(row.status) ? <RetryJobForm jobId={row.id} /> : "-"}</td>
                 </tr>

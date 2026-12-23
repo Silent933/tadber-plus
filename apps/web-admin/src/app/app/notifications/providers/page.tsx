@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewNotifications, canManageNotifications } from "@/lib/guards";
 import { ProviderForm, ToggleProviderForm } from "../notifications-forms";
-import { backRow, badgeColor, card, clamp, displayDate, h2, link, main, statusLabel, table, td, th } from "../ui";
+import { backRow, card, clamp, displayDate, h2, link, main, statusCellStyle, statusLabel, table, tableScrollProps, td, th } from "../ui";
 
 const ENV_HINTS: Record<string, string> = {
   meta_whatsapp: "META_WHATSAPP_TOKEN, META_WHATSAPP_PHONE_NUMBER_ID",
@@ -32,7 +32,7 @@ export default async function ProvidersPage() {
 
       <section style={card}>
         <h2 style={h2}>المزودون ({data?.length ?? 0})</h2>
-        <div style={{ overflowX: "auto" }}>
+        <div {...tableScrollProps("جدول مزودي الإرسال، قابل للتمرير أفقيًا")}>
           <table style={table}>
             <thead><tr>{["الاسم", "القناة", "النوع", "متغيرات البيئة المطلوبة", "إعدادات غير سرية", "الحالة", "إجراء"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
             <tbody>
@@ -43,7 +43,7 @@ export default async function ProvidersPage() {
                   <td style={td}>{statusLabel(row.provider_type)}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr", fontSize: 12 }}>{ENV_HINTS[row.provider_type] || "لا يتطلب متغيرات"}</td>
                   <td style={{ ...td, ...clamp, direction: "ltr", fontSize: 12 }}>{JSON.stringify(row.config_json ?? {})}</td>
-                  <td style={{ ...td, color: badgeColor(row.is_active ? "active" : "inactive") }}>{statusLabel(row.is_active ? "active" : "inactive")}</td>
+                  <td style={statusCellStyle(row.is_active ? "active" : "inactive")}>{statusLabel(row.is_active ? "active" : "inactive")}</td>
                   <td style={td}>{canManage ? <ToggleProviderForm id={row.id} isActive={row.is_active} /> : "-"}</td>
                 </tr>
               ))}

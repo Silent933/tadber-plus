@@ -357,7 +357,8 @@ export async function captureWebhookAction(_prev: NotificationsActionState, form
   });
   if (error) return { error: friendlyNotificationsError(error.message) };
   const status = (data as { status?: string } | null)?.status ?? "ok";
-  await audit(ctx, "notifications.webhook.capture", "notifications_webhook", providerMessageId, data);
+  const webhookId = (data as { webhook?: { id?: string } } | null)?.webhook?.id ?? null;
+  await audit(ctx, "notifications.webhook.capture", "notifications_webhook", webhookId, data);
   revalidateAll();
   return status === "duplicate"
     ? { success: "Webhook مكرر؛ تم تجاهله دون إنشاء سجل جديد.", result: data }

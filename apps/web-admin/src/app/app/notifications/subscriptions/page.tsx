@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canViewNotifications, canManageNotifications } from "@/lib/guards";
 import { getNotificationsOptions } from "../data";
 import { SubscriptionForm, ToggleSubscriptionForm } from "../notifications-forms";
-import { backRow, badgeColor, card, h2, link, main, statusLabel, table, td, th } from "../ui";
+import { backRow, card, h2, link, main, statusCellStyle, statusLabel, table, tableScrollProps, td, th } from "../ui";
 
 export default async function SubscriptionsPage() {
   const ctx = await requireAuthedContext();
@@ -31,7 +31,7 @@ export default async function SubscriptionsPage() {
 
       <section style={card}>
         <h2 style={h2}>الاشتراكات ({result.data?.length ?? 0})</h2>
-        <div style={{ overflowX: "auto" }}>
+        <div {...tableScrollProps("جدول الاشتراكات بالأحداث، قابل للتمرير أفقيًا")}>
           <table style={table}>
             <thead><tr>{["نوع الحدث", "القناة", "القالب", "المزود", "الحالة", "إجراء"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
             <tbody>
@@ -41,7 +41,7 @@ export default async function SubscriptionsPage() {
                   <td style={td}>{statusLabel(row.channel)}</td>
                   <td style={td}>{row.template_id ? templates.get(row.template_id) ?? row.template_id : "بدون"}</td>
                   <td style={td}>{row.provider_id ? providers.get(row.provider_id) ?? row.provider_id : "افتراضي"}</td>
-                  <td style={{ ...td, color: badgeColor(row.is_active ? "active" : "inactive") }}>{statusLabel(row.is_active ? "active" : "inactive")}</td>
+                  <td style={statusCellStyle(row.is_active ? "active" : "inactive")}>{statusLabel(row.is_active ? "active" : "inactive")}</td>
                   <td style={td}>{canManage ? <ToggleSubscriptionForm id={row.id} isActive={row.is_active} /> : "-"}</td>
                 </tr>
               ))}

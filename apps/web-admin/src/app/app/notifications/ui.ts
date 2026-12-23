@@ -47,3 +47,16 @@ export function badgeColor(value: string): string {
   if (["queued", "processing", "received", "duplicate"].includes(value)) return "#92400e";
   return "#475569";
 }
+
+export function statusCellStyle(value: string): React.CSSProperties {
+  return { ...td, color: badgeColor(value), fontWeight: 600, whiteSpace: "nowrap" };
+}
+
+export function tableScrollProps(label: string) {
+  return {
+    tabIndex: 0,
+    role: "region" as const,
+    "aria-label": label,
+    style: { overflowX: "auto" } as React.CSSProperties,
+  };
+}
