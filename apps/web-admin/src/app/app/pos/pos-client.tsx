@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { openShiftAction, closeShiftAction, postSaleAction, createReturnAction, zReportAction } from "./actions";
@@ -318,6 +318,10 @@ export function PosClient(props: {
                 <span style={{ color: due > 0 ? "#9a5b00" : "#1f6f43" }}>المتبقي: {asMoney(due)}</span>
               </div>
               <button type="button" onClick={doSaveSale} disabled={busy || !warehouseId} style={primary}>حفظ الفاتورة</button>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                <button type="button" onClick={() => window.print()} style={ghost}>طباعة الإيصال</button>
+                <button type="button" onClick={async()=>{ try{ const b=new Uint8Array([27,112,0,25,250]); const nav = navigator as unknown as { serial?: { requestPort: () => Promise<any> } }; if(nav.serial?.requestPort){ const port=await nav.serial.requestPort(); await port.open({baudRate:9600}); const w=port.writable?.getWriter(); if(w){ await w.write(b); w.releaseLock(); } await port.close(); setMessage({ok:true,text:"تم إرسال أمر فتح درج النقد (إن كان متصلًا)."}); return;} }catch{} setMessage({ok:false,text:"لم يتم فتح الدرج تلقائيًا. وصّل درج النقد عبر الطابعة/جسر محلي أو استخدم الطباعة."}); }} style={ghost}>فتح درج النقد</button>
+              </div>
             </div>
           </section>
         </div>

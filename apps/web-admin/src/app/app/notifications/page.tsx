@@ -42,7 +42,7 @@ export default async function NotificationsHomePage() {
     <main style={main}>
       <div style={backRow}><Link href="/app" style={link}>العودة للوحة التحكم</Link></div>
       <h1 style={{ marginBottom: 8 }}>التنبيهات والتكاملات</h1>
-      <p style={{ marginTop: 0, color: "#666" }}>قوالب، مزودو واتساب/بريد/رسائل، اشتراكات بالأحداث، طابور إرسال مع إعادة محاولة، وسجل حالة.</p>
+      <p style={{ marginTop: 0, color: "#666" }}>قوالب، مزودو واتساب/بريد/رسائل، اشتراكات بالأحداث، طابور إرسال مع إعادة محاولة، وسجل حالة. التشغيل التلقائي يتم عبر Cron عند ضبط الأسرار.</p>
 
       {loadError ? <p role="alert" style={{ color: "#b42318" }}>تعذّر تحميل بعض البيانات. تأكد من تطبيق مخطط التنبيهات.</p> : null}
 

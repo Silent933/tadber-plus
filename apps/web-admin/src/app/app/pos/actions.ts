@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canUsePos } from "@/lib/guards";
 import { writeAuditLog } from "@/lib/audit";
+import { enqueueSystemNotificationEvent } from "@/lib/notifications/system-events";
 
 export type PosActionState = { error?: string; success?: string; details?: string; result?: unknown };
 const initialPaths = () => { revalidatePath("/app/pos"); revalidatePath("/app/pos/sync"); };
@@ -22,7 +23,7 @@ function key(formData: FormData, fallbackPrefix: string) {
 
 export async function openShiftAction(_prev: PosActionState, formData: FormData): Promise<PosActionState> {
   const ctx = await requireAuthedContext();
-  if (!canUsePos(ctx)) return { error: "غير مصرح باستخدام نقطة البيع." };
+  if (!canUsePos(ctx)) return { error: "??? ???? ???????? ???? ?????." };
   const idempotencyKey = key(formData, "shift_open");
   const supabase = createClient();
   const { data, error } = await supabase.rpc("pos_open_shift", {
@@ -39,12 +40,12 @@ export async function openShiftAction(_prev: PosActionState, formData: FormData)
   const result = data as any;
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "pos.shift.open", entityType: "pos_shift", entityId: result?.shift_id, after: result });
   initialPaths();
-  return { success: result?.status === "duplicate" ? "الوردية مفتوحة بالفعل (idempotent)." : "تم فتح الوردية.", details: result?.shift_id, result };
+  return { success: result?.status === "duplicate" ? "??????? ?????? ?????? (idempotent)." : "?? ??? ???????.", details: result?.shift_id, result };
 }
 
 export async function closeShiftAction(_prev: PosActionState, formData: FormData): Promise<PosActionState> {
   const ctx = await requireAuthedContext();
-  if (!canUsePos(ctx)) return { error: "غير مصرح باستخدام نقطة البيع." };
+  if (!canUsePos(ctx)) return { error: "??? ???? ???????? ???? ?????." };
   const idempotencyKey = key(formData, "shift_close");
   const supabase = createClient();
   const { data, error } = await supabase.rpc("pos_close_shift", {
@@ -60,14 +61,14 @@ export async function closeShiftAction(_prev: PosActionState, formData: FormData
   const result = data as any;
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "pos.shift.close", entityType: "pos_shift", entityId: result?.shift_id, after: result });
   initialPaths();
-  return { success: "تم إقفال الوردية.", details: result?.shift_id, result };
+  return { success: "?? ????? ???????.", details: result?.shift_id, result };
 }
 
 export async function postSaleAction(_prev: PosActionState, formData: FormData): Promise<PosActionState> {
   const ctx = await requireAuthedContext();
-  if (!canUsePos(ctx)) return { error: "غير مصرح باستخدام نقطة البيع." };
+  if (!canUsePos(ctx)) return { error: "??? ???? ???????? ???? ?????." };
   const payload = parseJson(formData.get("sale_json"));
-  if (!payload) return { error: "بيانات البيع غير صالحة." };
+  if (!payload) return { error: "?????? ????? ??? ?????." };
   const idempotencyKey = key(formData, "sale");
   const supabase = createClient();
   const { data, error } = await supabase.rpc("pos_post_sale", {
@@ -90,15 +91,32 @@ export async function postSaleAction(_prev: PosActionState, formData: FormData):
   if (error) return { error: error.message };
   const result = data as any;
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "pos.sale.post", entityType: "sales_invoice", entityId: result?.invoice_id, after: result });
+  if (result?.status !== "duplicate" && result?.invoice_id) {
+    await enqueueSystemNotificationEvent({
+      tenantId: ctx.profile.tenant_id,
+      eventType: "pos.sale.completed",
+      source: "pos_sale",
+      sourceId: String(result.invoice_id),
+      payload: {
+        invoice_id: result.invoice_id,
+        invoice_no: result.invoice_no ?? null,
+        total: result.total ?? null,
+        currency_code: payload.currency_code || "USD",
+        branch_id: payload.branch_id ?? null,
+        warehouse_id: payload.warehouse_id ?? null,
+        shift_id: payload.shift_id ?? null,
+      },
+    });
+  }
   initialPaths();
-  return { success: result?.status === "duplicate" ? "الفاتورة مسجّلة بالفعل (idempotent)." : "تم حفظ الفاتورة.", details: result?.invoice_no, result };
+  return { success: result?.status === "duplicate" ? "?? ????? ??????? ????? ?????? (idempotent)." : "?? ??? ????????.", details: result?.invoice_no, result };
 }
 
 export async function createReturnAction(_prev: PosActionState, formData: FormData): Promise<PosActionState> {
   const ctx = await requireAuthedContext();
-  if (!canUsePos(ctx)) return { error: "غير مصرح باستخدام نقطة البيع." };
+  if (!canUsePos(ctx)) return { error: "??? ???? ???????? ???? ?????." };
   const payload = parseJson(formData.get("return_json"));
-  if (!payload) return { error: "بيانات المرتجع غير صالحة." };
+  if (!payload) return { error: "?????? ??????? ??? ?????." };
   const idempotencyKey = key(formData, "return");
   const supabase = createClient();
   const { data, error } = await supabase.rpc("pos_create_return", {
@@ -116,24 +134,39 @@ export async function createReturnAction(_prev: PosActionState, formData: FormDa
   if (error) return { error: error.message };
   const result = data as any;
   await writeAuditLog({ tenantId: ctx.profile.tenant_id, actorUserId: ctx.profile.id, action: "pos.return.post", entityType: "sales_return", entityId: result?.return_id, after: result });
+  if (result?.status !== "duplicate" && result?.return_id) {
+    await enqueueSystemNotificationEvent({
+      tenantId: ctx.profile.tenant_id,
+      eventType: "pos.return.completed",
+      source: "pos_return",
+      sourceId: String(result.return_id),
+      payload: {
+        return_id: result.return_id,
+        original_invoice_id: payload.original_invoice_id ?? null,
+        total: result.total ?? null,
+        currency_code: payload.currency_code || "USD",
+        reason: payload.reason ?? null,
+      },
+    });
+  }
   initialPaths();
-  return { success: result?.status === "duplicate" ? "المرتجع مسجّل بالفعل (idempotent)." : "تم حفظ المرتجع.", details: result?.return_id, result };
+  return { success: result?.status === "duplicate" ? "?? ????? ??????? ???? ?????? (idempotent)." : "?? ??? ???????.", details: result?.return_id, result };
 }
 
 export async function zReportAction(_prev: PosActionState, formData: FormData): Promise<PosActionState> {
   const ctx = await requireAuthedContext();
-  if (!canUsePos(ctx)) return { error: "غير مصرح باستخدام نقطة البيع." };
+  if (!canUsePos(ctx)) return { error: "??? ???? ???????? ???? ?????." };
   const supabase = createClient();
   const { data, error } = await supabase.rpc("pos_z_report", {
     p: { tenant_id: ctx.profile.tenant_id, shift_id: text(formData.get("shift_id")) },
   });
   if (error) return { error: error.message };
-  return { success: "تم إنشاء تقرير الإقفال.", result: data };
+  return { success: "?? ????? ????? Z.", result: data };
 }
 
 export async function syncPushAction(_prev: PosActionState, formData: FormData): Promise<PosActionState> {
   const ctx = await requireAuthedContext();
-  if (!canUsePos(ctx)) return { error: "غير مصرح باستخدام نقطة البيع." };
+  if (!canUsePos(ctx)) return { error: "??? ???? ???????? ???? ?????." };
   const events = parseJson(formData.get("events_json"))?.events;
   const supabase = createClient();
   const { data, error } = await supabase.rpc("pos_sync_push", {
@@ -145,5 +178,5 @@ export async function syncPushAction(_prev: PosActionState, formData: FormData):
   });
   if (error) return { error: error.message };
   initialPaths();
-  return { success: "تم إرسال الأحداث المعلّقة.", result: data };
+  return { success: "??? ?????? ????????.", result: data };
 }

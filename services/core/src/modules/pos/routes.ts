@@ -97,6 +97,22 @@ export function registerPosRoutes(add: AddRoute) {
       }
       const result = await repo.postSale(ctx.env, { token, tenantId, body, idempotencyKey: key });
       await repo.writeAudit(ctx.env, token, tenantId, "pos.sale.post", "sales_invoice", result.invoice_id, result);
+      if (result.status !== "duplicate" && typeof result.invoice_id === "string") {
+        await repo.enqueueNotificationEvent(ctx.env, token, tenantId, {
+          eventType: "pos.sale.completed",
+          source: "pos_sale",
+          sourceId: result.invoice_id,
+          payload: {
+            invoice_id: result.invoice_id,
+            invoice_no: result.invoice_no ?? null,
+            total: result.total ?? null,
+            currency_code: body.currency_code ?? "USD",
+            branch_id: body.branch_id ?? null,
+            warehouse_id: body.warehouse_id ?? null,
+            shift_id: body.shift_id ?? null,
+          },
+        });
+      }
       return result;
     });
   });
@@ -109,6 +125,20 @@ export function registerPosRoutes(add: AddRoute) {
       }
       const result = await repo.createReturn(ctx.env, { token, tenantId, body, idempotencyKey: key });
       await repo.writeAudit(ctx.env, token, tenantId, "pos.return.post", "sales_return", result.return_id, result);
+      if (result.status !== "duplicate" && typeof result.return_id === "string") {
+        await repo.enqueueNotificationEvent(ctx.env, token, tenantId, {
+          eventType: "pos.return.completed",
+          source: "pos_return",
+          sourceId: result.return_id,
+          payload: {
+            return_id: result.return_id,
+            original_invoice_id: body.original_invoice_id ?? null,
+            total: result.total ?? null,
+            currency_code: body.currency_code ?? "USD",
+            reason: body.reason ?? null,
+          },
+        });
+      }
       return result;
     });
   });

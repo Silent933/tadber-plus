@@ -1,4 +1,4 @@
-# تَدبير (tadber) — خطوات البناء التالية (Step-by-Step)
+﻿# تَدبير (tadber) — خطوات البناء التالية (Step-by-Step)
 
 > هدف هذا الملف: متابعة البناء بدون قفزات كبيرة.  
 > آخر تحديث: 2026-12-09
@@ -258,3 +258,16 @@
   - P7 is CLOSED.
 - Translations override create -> reload persistence -> delete/revert verified; audit `ui_translation.create/delete` verified.
 - POS SQL draft reapplied by user (`Success. No rows returned`). Smoke PASS (Slice 13): shift open, mixed/cash sale + receipt + stock `out`, return + stock `return_in`, Z report after close, outbox queue->sync path. Minor gaps remain: batch-create path missing; real browser-offline outbox test manual; POS success-message persistence.
+
+### 12.3 P7 gap-closure (2026-12-23) — code complete, pending deploy/env smoke
+- SQL draft (manual apply): supabase/migrations/202612220009_p7_gap_closure_draft.sql — **applied by user** (Success. No rows returned) after fixing immutable-index issue.
+- Added cron/worker endpoint: POST/GET /api/notifications/process (cron secret or manager session) + ercel.json cron every 5 minutes.
+- Added automatic system notification events (best-effort, idempotent): pos.sale.completed, pos.return.completed, inventory.adjusted (web actions + core POS routes).
+- Webhook hardening: Meta X-Hub-Signature-256 (+ GET verify challenge), Twilio X-Twilio-Signature, legacy token/HMAC kept.
+- Device connectors (safe unified channel): /app/settings/device-connectors, POS print/cash-drawer (Web Serial ESC/POS), device endpoints POST /api/integrations/devices/attendance and POST /api/integrations/devices/events (DEVICE_CONNECTOR_TOKEN + service role). Physical biometric/printer bridge still depends on branch device/SDK.
+- Local checks passed: 
+pm run check:core, 
+px tsc --noEmit -p apps/web-admin/tsconfig.json, 
+pm run lint:web (existing img warning only), 
+pm run build:web, git diff --check.
+- Remaining external prerequisites (env/hardware, not code): provider secrets/tokens, SUPABASE_SERVICE_ROLE_KEY, NOTIFICATIONS_CRON_SECRET/CRON_SECRET, DEVICE_CONNECTOR_TOKEN, Twilio/Meta webhook public URL config, and physical printer/biometric bridge device.

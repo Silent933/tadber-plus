@@ -12,6 +12,7 @@ export default async function SettingsPage() {
     { href: "/app/settings/payment-methods", title: "طرق الدفع", desc: "تهيئة طرق الدفع مثل نقدي، شام كاش، بنك." },
     { href: "/app/settings/pos-terminals", title: "طرفيات نقطة البيع", desc: "تعرّف أجهزة الكاشير التي تفتح الورديات وتصدر الفواتير." },
     { href: "/app/settings/sequences", title: "تسلسل المستندات", desc: "إعداد بادئات وأرقام الفواتير والمستندات." },
+    { href: "/app/settings/device-connectors", title: "موصلات الأجهزة", desc: "طابعة، درج نقد، باركود/QR، وبصمة حضور عبر قنوات آمنة (بدون أسرار في الكود)." },
     ...(canManageUsersRoles(ctx)
       ? [{ href: "/app/settings/users-roles", title: "المستخدمون والأدوار", desc: "إنشاء أدوار وربط المستخدمين بالأدوار والفروع." }]
       : []),

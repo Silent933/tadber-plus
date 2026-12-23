@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuthedContext, canManageSettings } from "@/lib/guards";
 import { writeAuditLog } from "@/lib/audit";
+import { enqueueSystemNotificationEvent } from "@/lib/notifications/system-events";
 
 export type ActionState = { error?: string; success?: string; details?: string };
 function t(v: FormDataEntryValue | null) { return typeof v === "string" ? v.trim() : ""; }
@@ -11,7 +12,7 @@ function n(v: FormDataEntryValue | null) { const s = t(v); return s ? Number(s) 
 
 export async function postAdjustmentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const ctx = await requireAuthedContext();
-  if (!canManageSettings(ctx)) return { error: "غير مصرح." };
+  if (!canManageSettings(ctx)) return { error: "??? ????." };
 
   const warehouseId = t(formData.get("warehouse_id"));
   const variantId = t(formData.get("variant_id"));
@@ -24,11 +25,11 @@ export async function postAdjustmentAction(_prev: ActionState, formData: FormDat
   const occurredAtRaw = t(formData.get("occurred_at"));
   const idempotencyKey = t(formData.get("idempotency_key"));
 
-  if (!warehouseId || !variantId) return { error: "المستودع والصنف/المتغير مطلوبان." };
-  if (!["increase", "decrease"].includes(direction)) return { error: "نوع التسوية غير صالح." };
-  if (!Number.isFinite(qtyAbs) || qtyAbs <= 0) return { error: "الكمية يجب أن تكون أكبر من 0." };
-  if (!reason) return { error: "سبب التسوية مطلوب." };
-  if (!idempotencyKey) return { error: "مفتاح idempotency مفقود (أعد تحميل الصفحة)." };
+  if (!warehouseId || !variantId) return { error: "???????? ??????/??????? ???????." };
+  if (!["increase", "decrease"].includes(direction)) return { error: "??? ??????? ??? ????." };
+  if (!Number.isFinite(qtyAbs) || qtyAbs <= 0) return { error: "?????? ??? ?? ???? ???? ?? 0." };
+  if (!reason) return { error: "??? ??????? ?????." };
+  if (!idempotencyKey) return { error: "????? idempotency ????? (??? ????? ??????)." };
 
   const delta = direction === "decrease" ? -Math.abs(qtyAbs) : Math.abs(qtyAbs);
   const supabase = createClient();
@@ -49,7 +50,7 @@ export async function postAdjustmentAction(_prev: ActionState, formData: FormDat
   if (error) return { error: error.message };
   const result = (data ?? {}) as any;
   if (result?.status === "duplicate") {
-    return { success: "تم تنفيذ التسوية نفسها سابقًا (idempotent).", details: `movement_id=${result?.movement_id ?? "-"}` };
+    return { success: "?? ????? ??????? ????? ?????? (idempotent).", details: `movement_id=${result?.movement_id ?? "-"}` };
   }
 
   await writeAuditLog({
@@ -61,8 +62,25 @@ export async function postAdjustmentAction(_prev: ActionState, formData: FormDat
     after: result,
   });
 
+  if (result?.movement_id) {
+    await enqueueSystemNotificationEvent({
+      tenantId: ctx.profile.tenant_id,
+      eventType: "inventory.adjusted",
+      source: "inventory_adjustment",
+      sourceId: String(result.movement_id),
+      payload: {
+        movement_id: result.movement_id,
+        warehouse_id: warehouseId,
+        variant_id: variantId,
+        qty_delta: delta,
+        reason,
+        on_hand_qty: result?.on_hand_qty ?? null,
+      },
+    });
+  }
+
   revalidatePath("/app/inventory/stock-items");
   revalidatePath("/app/inventory/movements");
   revalidatePath("/app/inventory/adjustments");
-  return { success: "تم تسجيل تسوية المخزون بنجاح.", details: `movement=${result?.movement_id ?? "-"} | on_hand=${result?.on_hand_qty ?? "-"}` };
+  return { success: "?? ????? ????? ??????? ?????.", details: `movement=${result?.movement_id ?? "-"} | on_hand=${result?.on_hand_qty ?? "-"}` };
 }

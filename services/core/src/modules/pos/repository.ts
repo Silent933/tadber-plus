@@ -83,3 +83,22 @@ export async function writeAudit(env: AppEnv, token: string, tenantId: string, a
     // Audit is best-effort at API level; the database layer is the source of truth.
   }
 }
+
+export async function enqueueNotificationEvent(
+  env: AppEnv,
+  token: string,
+  tenantId: string,
+  input: { eventType: string; source: string; sourceId: string; payload: Record<string, unknown> },
+) {
+  try {
+    await restRpc(env, token, "notifications_enqueue_system_event", {
+      tenant_id: tenantId,
+      event_type: input.eventType,
+      source: input.source,
+      source_id: input.sourceId,
+      payload_json: input.payload,
+    });
+  } catch {
+    // Best-effort: notifications must not block POS.
+  }
+}
