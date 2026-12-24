@@ -5,6 +5,7 @@
 apps/**/.env
 apps/**/.env.*
 !apps/**/.env.example
+!apps/**/.env.local.example
 
 # dependencies
 node_modules/
@@ -16,6 +17,11 @@ dist/
 build/
 out/
 coverage/
+.tadber/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+apps/desktop-local/.tadber/
 
 # OS/editor
 .DS_Store

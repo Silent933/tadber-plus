@@ -272,3 +272,11 @@ pm run lint:web (existing img warning only),
 pm run build:web, git diff --check.
 - Design-review agent applied (RTL back arrow in device-connectors, confirmation/busy guard on cash-drawer button, receipt-print guard in POS); local re-checks passed: tsc, lint:web, build:web, git diff --check.
 - Remaining external prerequisites (env/hardware, not code): provider secrets/tokens, SUPABASE_SERVICE_ROLE_KEY, NOTIFICATIONS_CRON_SECRET/CRON_SECRET, DEVICE_CONNECTOR_TOKEN, Twilio/Meta webhook public URL config, and physical printer/biometric bridge device.
+### 12.4 P3 Local-first desktop scaffold (2026-12-25) — code started
+- Added local-first POS desktop scaffold (Electron + local Node service + SQLite via 
+ode:sqlite): pps/desktop-local (API + SQLite outbox/catalog/stock), pps/desktop-pos/public (local POS UI), pps/desktop-shell (Electron shell).
+- Local DB path default: .tadber/pos-local.sqlite (ignored by git). No secrets stored in code; sync uses Supabase Auth JWT + RLS (SUPABASE_URL/SUPABASE_ANON_KEY env or pps/desktop-local/.env.local).
+- Offline sale flow: save sale -> SQLite + sync_outbox pending; "Sync now" pushes pending sales via pos_post_sale RPC with idempotency key = event id.
+- Checks passed: 
+pm run check:desktop (desktop-local tests 3/3 + JS syntax checks).
+- Still pending for full P3: delta pull cursors, full shift/return local flows, conflict resolution UI, packaging (.exe), hardware bridge hardening, and end-to-end cloud sync smoke on applied P3 RPCs.

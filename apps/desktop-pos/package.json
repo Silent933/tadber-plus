@@ -1,0 +1,9 @@
+﻿{
+  "name": "@tadber/desktop-pos",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "check": "node --check public/app.js"
+  }
+}

@@ -12,6 +12,10 @@
     "build:web": "npm run build -w apps/web-admin",
     "lint:web": "npm run lint -w apps/web-admin",
     "dev:core": "npm run dev -w services/core",
-    "check:core": "npm run check -w services/core"
+    "check:core": "npm run check -w services/core",
+    "dev:desktop-local": "npm run dev -w apps/desktop-local",
+    "check:desktop-local": "npm run check -w apps/desktop-local",
+    "dev:desktop": "npm run dev -w apps/desktop-shell",
+    "check:desktop": "npm run check -w apps/desktop-local && npm run check -w apps/desktop-pos && npm run check -w apps/desktop-shell"
   }
 }
