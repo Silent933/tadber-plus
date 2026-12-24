@@ -270,4 +270,5 @@ pm run check:core,
 px tsc --noEmit -p apps/web-admin/tsconfig.json, 
 pm run lint:web (existing img warning only), 
 pm run build:web, git diff --check.
+- Design-review agent applied (RTL back arrow in device-connectors, confirmation/busy guard on cash-drawer button, receipt-print guard in POS); local re-checks passed: tsc, lint:web, build:web, git diff --check.
 - Remaining external prerequisites (env/hardware, not code): provider secrets/tokens, SUPABASE_SERVICE_ROLE_KEY, NOTIFICATIONS_CRON_SECRET/CRON_SECRET, DEVICE_CONNECTOR_TOKEN, Twilio/Meta webhook public URL config, and physical printer/biometric bridge device.

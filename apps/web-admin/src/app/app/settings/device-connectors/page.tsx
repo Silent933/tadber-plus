@@ -7,7 +7,7 @@ export default async function DeviceConnectorsPage() {
   if (!canManageSettings(ctx)) redirect("/app");
   return (
     <main style={{ maxWidth: 980, margin: "40px auto", padding: "0 20px" }}>
-      <div style={{ marginBottom: 16 }}><Link href="/app/settings" style={{ color: "#1f6f43" }}>← الرجوع للإعدادات</Link></div>
+      <div style={{ marginBottom: 16 }}><Link href="/app/settings" style={{ color: "#1f6f43" }}>→ الرجوع للإعدادات</Link></div>
       <h1 style={{ marginBottom: 8 }}>موصلات الأجهزة</h1>
       <p style={{ marginTop: 0, color: "#666" }}>إعدادات/واجهات ربط الطابعة ودرج النقد والباركود/QR والبصمة. الأسرار توضع في متغيرات البيئة فقط.</p>
       <section style={{ background: "#fff", border: "1px solid #e5e5e0", borderRadius: 12, padding: 16, display: "grid", gap: 10 }}>

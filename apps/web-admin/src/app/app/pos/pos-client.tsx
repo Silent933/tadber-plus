@@ -37,6 +37,7 @@ export function PosClient(props: {
 }) {
   const [tab, setTab] = useState<"sale" | "return" | "close">("sale");
   const [busy, setBusy] = useState(false);
+  const [drawerBusy, setDrawerBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [online, setOnline] = useState(isOnline());
   const [pending, setPending] = useState(() => readOutbox().filter((e) => e.status !== "synced").length);
@@ -180,6 +181,28 @@ export function PosClient(props: {
     finally { setBusy(false); }
   }
 
+  async function openCashDrawer() {
+    if (drawerBusy) return;
+    const nav = navigator as unknown as { serial?: { requestPort: () => Promise<any> } };
+    if (!nav.serial?.requestPort) {
+      setMessage({ ok: false, text: "المتصفح لا يدعم فتح الدرج مباشرة. وصّل درج النقد عبر الطابعة/جسر محلي." });
+      return;
+    }
+    if (!window.confirm("فتح درج النقد الآن؟")) return;
+    setDrawerBusy(true);
+    try {
+      const b = new Uint8Array([27, 112, 0, 25, 250]);
+      const port = await nav.serial.requestPort();
+      await port.open({ baudRate: 9600 });
+      const w = port.writable?.getWriter();
+      if (w) { await w.write(b); w.releaseLock(); }
+      await port.close();
+      setMessage({ ok: true, text: "تم إرسال أمر فتح درج النقد (إن كان متصلًا)." });
+    } catch {
+      setMessage({ ok: false, text: "لم يتم فتح الدرج تلقائيًا. وصّل درج النقد عبر الطابعة/جسر محلي." });
+    } finally { setDrawerBusy(false); }
+  }
+
   async function doReturn() {
     if (!returnInvoiceId) { setMessage({ ok: false, text: "اختر الفاتورة الأصلية." }); return; }
     const lines = Object.entries(returnLines)
@@ -319,8 +342,8 @@ export function PosClient(props: {
               </div>
               <button type="button" onClick={doSaveSale} disabled={busy || !warehouseId} style={primary}>حفظ الفاتورة</button>
               <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-                <button type="button" onClick={() => window.print()} style={ghost}>طباعة الإيصال</button>
-                <button type="button" onClick={async()=>{ try{ const b=new Uint8Array([27,112,0,25,250]); const nav = navigator as unknown as { serial?: { requestPort: () => Promise<any> } }; if(nav.serial?.requestPort){ const port=await nav.serial.requestPort(); await port.open({baudRate:9600}); const w=port.writable?.getWriter(); if(w){ await w.write(b); w.releaseLock(); } await port.close(); setMessage({ok:true,text:"تم إرسال أمر فتح درج النقد (إن كان متصلًا)."}); return;} }catch{} setMessage({ok:false,text:"لم يتم فتح الدرج تلقائيًا. وصّل درج النقد عبر الطابعة/جسر محلي أو استخدم الطباعة."}); }} style={ghost}>فتح درج النقد</button>
+                <button type="button" onClick={() => receipt ? window.print() : setMessage({ ok: false, text: "احفظ الفاتورة أولاً لعرض/طباعة الإيصال." })} style={ghost}>طباعة الإيصال</button>
+                <button type="button" onClick={openCashDrawer} disabled={drawerBusy} style={ghost}>{drawerBusy ? "جارٍ فتح الدرج..." : "فتح درج النقد"}</button>
               </div>
             </div>
           </section>
