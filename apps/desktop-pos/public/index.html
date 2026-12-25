@@ -13,7 +13,7 @@
       <div class="muted" id="statusLine">يعمل محليًا على هذا الجهاز. المزامنة عند الاتصال.</div>
     </div>
     <div class="top-actions">
-      <span id="syncBadge" class="badge">غير متصل؟</span>
+      <span id="syncBadge" class="badge">جاهز</span>
       <button id="btnSync" class="ghost">مزامنة الآن</button>
       <button id="btnLogout" class="ghost">خروج</button>
     </div>
@@ -27,20 +27,27 @@
         <label>كلمة المرور<input id="password" type="password" autocomplete="current-password" /></label>
         <button id="btnLogin" class="primary">دخول</button>
       </div>
-      <p class="muted small">بيانات الدخول تُستخدم لجلسة Supabase (RLS). لا يتم حفظ كلمة المرور.</p>
+      <p class="muted small">تُستخدم جلسة Supabase (RLS). لا تُحفظ كلمة المرور. بدون إنترنت يمكن البيع محليًا.</p>
       <div id="authMsg" class="msg"></div>
     </section>
 
     <section class="panel">
-      <h2>إعداد الجهاز</h2>
+      <h2>إعداد الجهاز / الوردية</h2>
       <div class="row">
         <label>warehouse_id<input id="warehouseId" placeholder="UUID المستودع" /></label>
         <label>branch_id<input id="branchId" placeholder="UUID الفرع" /></label>
+        <label>terminal_id<input id="terminalId" placeholder="UUID الكاشير (اختياري)" /></label>
         <label>العملة<input id="currency" value="USD" /></label>
         <button id="btnSaveSettings" class="ghost">حفظ</button>
         <button id="btnPull" class="ghost">سحب الكتالوج/المخزون</button>
       </div>
-      <p class="muted small">يحفظ محليًا في SQLite على هذا الجهاز (بدون أسرار).</p>
+      <div class="row">
+        <label>رصيد افتتاح<input id="openingCash" type="number" step="0.01" value="0" /></label>
+        <button id="btnOpenShift" class="ghost">فتح وردية</button>
+        <label>رصيد إقفال<input id="closingCash" type="number" step="0.01" /></label>
+        <button id="btnCloseShift" class="ghost">إقفال وردية</button>
+        <span id="shiftInfo" class="muted small"></span>
+      </div>
       <div id="settingsMsg" class="msg"></div>
     </section>
 
@@ -57,9 +64,7 @@
       <div class="panel">
         <h2>السلة / الفاتورة</h2>
         <div id="cart" class="list"></div>
-        <div class="totals">
-          <div>الإجمالي: <strong id="total">0.00</strong> <span id="cur">USD</span></div>
-        </div>
+        <div class="totals">الإجمالي: <strong id="total">0.00</strong> <span id="cur">USD</span></div>
         <div class="row">
           <label>طريقة الدفع<input id="payMethod" value="cash" /></label>
           <label>المبلغ<input id="payAmount" type="number" step="0.01" /></label>
@@ -74,10 +79,16 @@
       </div>
     </section>
 
-    <section class="panel">
-      <h2>حالة المزامنة / Outbox</h2>
-      <div id="syncInfo" class="muted small"></div>
-      <div id="outbox" class="list small"></div>
+    <section class="grid2">
+      <div class="panel">
+        <h2>حالة المزامنة / Outbox</h2>
+        <div id="syncInfo" class="muted small"></div>
+        <div id="outbox" class="list small"></div>
+      </div>
+      <div class="panel">
+        <h2>تعارضات / أخطاء</h2>
+        <div id="conflicts" class="list small"></div>
+      </div>
     </section>
   </main>
 

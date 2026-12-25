@@ -282,4 +282,8 @@ pm run check:desktop (desktop-local tests 3/3 + JS syntax checks).
 - Windows packaging configured (electron-builder NSIS/portable scripts in pps/desktop-shell; DB stored in userData; env loaded from userData/.env.local). Build command: from pps/desktop-shell run 
 pm install then 
 pm run dist:win (needs internet/binaries).
-- Still pending for full P3: delta pull cursors, full shift/return local flows, conflict resolution UI, signed installer, and end-to-end cloud sync smoke on applied P3 RPCs.
+- P3 SQL drafts applied manually by user (both Success. No rows returned): 202612180001_p3_pos_schema_rls_draft.sql, 202612180002_p3_pos_rpcs_draft.sql.
+- Windows packaging configured (electron-builder NSIS/portable scripts in pps/desktop-shell; DB in userData; env from userData/.env.local). Build on a machine with internet: cd apps/desktop-shell && npm install && npm run dist:win (installer) or 
+pm run pack:win (unpacked). This environment could not complete Electron download (ETIMEDOUT), so no .exe artifact was produced here.
+- Added local shift open/close + return API + conflicts list/resolve UI + delta cursors for catalog/prices/stock; local->server shift id mapping during sync.
+- Still pending for full P3 hardening: full return UI (invoice-line selection from server), secure OS credential storage for session token, signed installer/icon, richer conflict policies, and end-to-end cloud sync smoke with real Supabase env/login.

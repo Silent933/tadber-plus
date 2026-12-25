@@ -52,9 +52,19 @@ function migrate(db) {
 
     create table if not exists conflicts(
       id text primary key, kind text not null, ref_id text, message text not null, details_json text,
-      created_at text not null, resolved_at text
+      created_at text not null, resolved_at text, resolution_note text
+    );
+
+    create table if not exists local_shifts(
+      id text primary key, tenant_id text, branch_id text, terminal_id text, opening_cash numeric,
+      closing_cash numeric, status text not null, note text, opened_at text, closed_at text, synced_at text, error text, server_shift_id text
     );
   `);
+  // lightweight migration for existing DBs
+  for (const sql of [
+    "alter table conflicts add column resolution_note text",
+    "alter table local_shifts add column server_shift_id text",
+  ]) { try { db.exec(sql); } catch {} }
 }
 
 export const q = {

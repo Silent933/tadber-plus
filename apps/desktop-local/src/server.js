@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 import { getConfig, assertCloudConfig } from "./config.js";
 import { openDb, q } from "./db.js";
 import { signInWithPassword, CloudError, cloudFetch } from "./cloud.js";
-import { getSession, saveSession, clearSession, requireSession, searchCatalog, lookupBarcode, localStock, createLocalSale, syncStatus, pullCatalog, pullStock, pushOutbox, listOutbox } from "./sync.js";
+import {
+  getSession, saveSession, clearSession, requireSession, searchCatalog, lookupBarcode, localStock,
+  createLocalSale, createLocalReturn, openLocalShift, closeLocalShift,
+  syncStatus, pullCatalog, pullStock, pushOutbox, listOutbox, listConflicts, resolveConflict
+} from "./sync.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const cfg = getConfig();
@@ -53,53 +57,53 @@ async function handle(req, res) {
       try {
         const prof = await cloudFetch(cfg, session, `/rest/v1/users?select=id,tenant_id&auth_user_id=eq.${encodeURIComponent(session.user_id)}&limit=1`);
         if (Array.isArray(prof) && prof[0]) { tenantId = prof[0].tenant_id || null; profileId = prof[0].id || profileId; }
-      } catch { /* ignore - user can still sell locally; sync will need profile */ }
-      session.tenant_id = tenantId;
-      session.user_id = profileId;
+      } catch { /* ignore */ }
+      session.tenant_id = tenantId; session.user_id = profileId;
       saveSession(db, session);
       return json(res, 200, { ok: true, email: session.email, tenant_id: tenantId });
     }
     if (m === "POST" && url.pathname === "/api/logout") { clearSession(db); return json(res, 200, { ok: true }); }
 
-    if (m === "GET" && url.pathname === "/api/catalog/search") {
-      return json(res, 200, { items: searchCatalog(db, url.searchParams.get("q") || "", 50) });
-    }
-    if (m === "GET" && url.pathname === "/api/catalog/barcode") {
-      return json(res, 200, { item: lookupBarcode(db, url.searchParams.get("code") || "") });
-    }
+    if (m === "GET" && url.pathname === "/api/catalog/search") return json(res, 200, { items: searchCatalog(db, url.searchParams.get("q") || "", 50) });
+    if (m === "GET" && url.pathname === "/api/catalog/barcode") return json(res, 200, { item: lookupBarcode(db, url.searchParams.get("code") || "") });
     if (m === "GET" && url.pathname === "/api/stock") {
-      const s = getSession(db);
-      const warehouseId = url.searchParams.get("warehouse_id") || "";
-      const variantId = url.searchParams.get("variant_id") || "";
-      const onHand = (s?.tenant_id && warehouseId && variantId) ? localStock(db, s.tenant_id, warehouseId, variantId) : null;
-      return json(res, 200, { on_hand_qty: onHand });
+      const s = getSession(db); const warehouseId = url.searchParams.get("warehouse_id") || ""; const variantId = url.searchParams.get("variant_id") || "";
+      return json(res, 200, { on_hand_qty: (s?.tenant_id && warehouseId && variantId) ? localStock(db, s.tenant_id, warehouseId, variantId) : null });
     }
+
     if (m === "POST" && url.pathname === "/api/sales") {
-      const body = await readBody(req);
-      const s = getSession(db);
+      const body = await readBody(req); const s = getSession(db);
       if (s?.tenant_id && !body.tenant_id) body.tenant_id = s.tenant_id;
-      const result = createLocalSale(db, body);
-      return json(res, 200, { ok: true, ...result, sync: syncStatus(db) });
+      body.shift_id = body.shift_id || q.getMeta(db, "active_shift_id") || null;
+      return json(res, 200, { ok: true, ...createLocalSale(db, body), sync: syncStatus(db) });
     }
+    if (m === "POST" && url.pathname === "/api/returns") {
+      const body = await readBody(req); const s = getSession(db);
+      if (s?.tenant_id && !body.tenant_id) body.tenant_id = s.tenant_id;
+      body.shift_id = body.shift_id || q.getMeta(db, "active_shift_id") || null;
+      return json(res, 200, { ok: true, ...createLocalReturn(db, body), sync: syncStatus(db) });
+    }
+    if (m === "POST" && url.pathname === "/api/shifts/open") {
+      const body = await readBody(req); const s = getSession(db); if (s?.tenant_id && !body.tenant_id) body.tenant_id = s.tenant_id;
+      return json(res, 200, { ok: true, ...openLocalShift(db, body), sync: syncStatus(db) });
+    }
+    if (m === "POST" && url.pathname === "/api/shifts/close") {
+      const body = await readBody(req); const s = getSession(db); if (s?.tenant_id && !body.tenant_id) body.tenant_id = s.tenant_id;
+      return json(res, 200, { ok: true, ...closeLocalShift(db, body), sync: syncStatus(db) });
+    }
+
     if (m === "GET" && url.pathname === "/api/sync/status") return json(res, 200, syncStatus(db));
     if (m === "GET" && url.pathname === "/api/sync/outbox") return json(res, 200, { items: listOutbox(db) });
+    if (m === "GET" && url.pathname === "/api/conflicts") return json(res, 200, { items: listConflicts(db) });
+    if (m === "POST" && url.pathname === "/api/conflicts/resolve") {
+      const body = await readBody(req); return json(res, 200, resolveConflict(db, String(body.id || ""), body.note || null));
+    }
 
-    if (m === "POST" && url.pathname === "/api/sync/pull-catalog") {
-      assertCloudConfig(cfg); requireSession(db);
-      return json(res, 200, { ok: true, ...(await pullCatalog(cfg, db)) });
-    }
-    if (m === "POST" && url.pathname === "/api/sync/pull-stock") {
-      assertCloudConfig(cfg); requireSession(db);
-      const body = await readBody(req);
-      return json(res, 200, { ok: true, ...(await pullStock(cfg, db, String(body.warehouse_id || ""))) });
-    }
-    if (m === "POST" && url.pathname === "/api/sync/push") {
-      assertCloudConfig(cfg); requireSession(db);
-      return json(res, 200, { ok: true, ...(await pushOutbox(cfg, db)), sync: syncStatus(db) });
-    }
+    if (m === "POST" && url.pathname === "/api/sync/pull-catalog") { assertCloudConfig(cfg); requireSession(db); return json(res, 200, { ok: true, ...(await pullCatalog(cfg, db)) }); }
+    if (m === "POST" && url.pathname === "/api/sync/pull-stock") { assertCloudConfig(cfg); requireSession(db); const body = await readBody(req); return json(res, 200, { ok: true, ...(await pullStock(cfg, db, String(body.warehouse_id || ""))) }); }
+    if (m === "POST" && url.pathname === "/api/sync/push") { assertCloudConfig(cfg); requireSession(db); return json(res, 200, { ok: true, ...(await pushOutbox(cfg, db)), sync: syncStatus(db) }); }
     if (m === "POST" && url.pathname === "/api/sync/run") {
-      assertCloudConfig(cfg); requireSession(db);
-      const body = await readBody(req);
+      assertCloudConfig(cfg); requireSession(db); const body = await readBody(req);
       let catalog = null, stock = null;
       try { catalog = await pullCatalog(cfg, db); } catch (e) { catalog = { error: e.message }; }
       if (body.warehouse_id) { try { stock = await pullStock(cfg, db, String(body.warehouse_id)); } catch (e) { stock = { error: e.message }; } }
@@ -108,12 +112,7 @@ async function handle(req, res) {
     }
 
     if (m === "GET" && url.pathname === "/api/settings") {
-      return json(res, 200, {
-        warehouse_id: q.getMeta(db, "warehouse_id"),
-        branch_id: q.getMeta(db, "branch_id"),
-        terminal_id: q.getMeta(db, "terminal_id"),
-        currency_code: q.getMeta(db, "currency_code") || "USD",
-      });
+      return json(res, 200, { warehouse_id: q.getMeta(db, "warehouse_id"), branch_id: q.getMeta(db, "branch_id"), terminal_id: q.getMeta(db, "terminal_id"), currency_code: q.getMeta(db, "currency_code") || "USD" });
     }
     if (m === "POST" && url.pathname === "/api/settings") {
       const body = await readBody(req);

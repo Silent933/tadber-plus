@@ -10,7 +10,7 @@ async function api(path, opts = {}) {
 }
 function money(n) { return Number(n || 0).toFixed(2); }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c])); }
-function setMsg(id, text, ok) { const el = $(id); el.textContent = text || ""; el.className = "msg " + (ok == null ? "" : ok ? "ok" : "err"); }
+function setMsg(id, text, ok) { const el = $(id); if (!el) return; el.textContent = text || ""; el.className = "msg " + (ok == null ? "" : ok ? "ok" : "err"); }
 
 async function refreshSession() {
   try {
@@ -23,6 +23,7 @@ async function refreshSettings() {
   const s = await api("/api/settings");
   $("warehouseId").value = s.warehouse_id || "";
   $("branchId").value = s.branch_id || "";
+  $("terminalId").value = s.terminal_id || "";
   $("currency").value = s.currency_code || "USD";
   $("cur").textContent = $("currency").value || "USD";
 }
@@ -31,9 +32,13 @@ async function refreshSync() {
     const s = await api("/api/sync/status");
     $("syncBadge").textContent = navigator.onLine ? `معلّق: ${s.pending} | تعارض: ${s.conflicts}` : `أوفلاين | معلّق: ${s.pending}`;
     $("syncBadge").style.background = s.pending > 0 ? "#fff8e6" : "#eef7f1";
-    $("syncInfo").textContent = `آخر مزامنة: ${s.lastSync || "—"} | أخطاء: ${s.errors} | معلّق: ${s.pending}`;
+    $("syncInfo").textContent = `آخر سحب: ${s.lastPull || "—"} | آخر مزامنة: ${s.lastSync || "—"} | أخطاء: ${s.errors} | معلّق: ${s.pending} | تعارضات: ${s.conflicts}`;
+    $("shiftInfo").textContent = s.activeShiftId ? `وردية مفتوحة: ${String(s.activeShiftId).slice(0,8)}` : "لا توجد وردية مفتوحة محليًا.";
     const out = await api("/api/sync/outbox");
-    $("outbox").innerHTML = (out.items || []).slice(0, 20).map((e) => `<div class="item"><div><div class="name">${esc(e.event_type)}</div><div class="meta">${esc(e.id.slice(0,8))} — ${esc(e.created_at)}</div></div><div class="meta">${esc(e.status)}${e.last_error?` — ${esc(e.last_error)}`:""}</div></div>`).join("") || '<div class="muted small">لا توجد أحداث.</div>';
+    $("outbox").innerHTML = (out.items || []).slice(0, 20).map((e) => `<div class="item"><div><div class="name">${esc(e.event_type)}</div><div class="meta">${esc(String(e.id).slice(0,8))} — ${esc(e.created_at)}</div></div><div class="meta">${esc(e.status)}${e.last_error?` — ${esc(e.last_error)}`:""}</div></div>`).join("") || '<div class="muted small">لا توجد أحداث.</div>';
+    const conf = await api("/api/conflicts");
+    $("conflicts").innerHTML = (conf.items || []).slice(0, 30).map((c) => `<div class="item"><div><div class="name">${esc(c.kind)}</div><div class="meta">${esc(c.message)} ${c.ref_id?`(${esc(String(c.ref_id).slice(0,8))})`:""}</div></div><div>${c.resolved_at?'<span class="meta">تمت المعالجة</span>':`<button class="ghost" data-resolve="${esc(c.id)}">تجاوز</button>`}</div></div>`).join("") || '<div class="muted small">لا توجد تعارضات.</div>';
+    $("conflicts").querySelectorAll("[data-resolve]").forEach((b)=>b.addEventListener("click", async ()=>{ await api("/api/conflicts/resolve",{method:"POST",body:{id:b.getAttribute("data-resolve"), note:"resolved from UI"}}); await refreshSync(); }));
   } catch (e) { $("syncInfo").textContent = e.message; }
 }
 
@@ -75,7 +80,7 @@ async function doSearch() {
 }
 
 async function saveSettings() {
-  await api("/api/settings", { method:"POST", body:{ warehouse_id:$("warehouseId").value.trim(), branch_id:$("branchId").value.trim(), currency_code:$("currency").value.trim() || "USD" } });
+  await api("/api/settings", { method:"POST", body:{ warehouse_id:$("warehouseId").value.trim(), branch_id:$("branchId").value.trim(), terminal_id:$("terminalId").value.trim(), currency_code:$("currency").value.trim() || "USD" } });
   $("cur").textContent = $("currency").value.trim() || "USD";
   setMsg("settingsMsg", "تم حفظ إعدادات الجهاز محليًا.", true);
 }
@@ -155,6 +160,25 @@ async function login() {
 }
 async function logout() { await api("/api/logout",{method:"POST"}); await refreshSession(); setMsg("authMsg","تم الخروج.", true); }
 
+async function openShift() {
+  try {
+    await saveSettings();
+    const body = { branch_id: $("branchId").value.trim(), terminal_id: $("terminalId").value.trim() || null, opening_cash: Number($("openingCash").value || 0), note: "local open" };
+    if (!body.branch_id || !body.terminal_id) return setMsg("settingsMsg", "أدخل branch_id و terminal_id لفتح وردية.", false);
+    const r = await api("/api/shifts/open", { method:"POST", body });
+    setMsg("settingsMsg", `تم فتح وردية محليًا (${String(r.id).slice(0,8)}). ستُزامن عند الاتصال.`, true);
+    await refreshSync();
+  } catch (e) { setMsg("settingsMsg", e.message, false); }
+}
+async function closeShift() {
+  try {
+    const body = { closing_cash: Number($("closingCash").value || 0), note: "local close" };
+    const r = await api("/api/shifts/close", { method:"POST", body });
+    setMsg("settingsMsg", `تم إقفال الوردية محليًا (${String(r.shift_id).slice(0,8)}). ستُزامن عند الاتصال.`, true);
+    await refreshSync();
+  } catch (e) { setMsg("settingsMsg", e.message, false); }
+}
+
 $("btnLogin").addEventListener("click", login);
 $("btnLogout").addEventListener("click", logout);
 $("btnSearch").addEventListener("click", () => doSearch().catch((e)=>setMsg("saleMsg",e.message,false)));
@@ -164,6 +188,8 @@ $("btnPull").addEventListener("click", pullData);
 $("btnSave").addEventListener("click", saveSale);
 $("btnPrint").addEventListener("click", printReceipt);
 $("btnDrawer").addEventListener("click", openDrawer);
+$("btnOpenShift").addEventListener("click", openShift);
+$("btnCloseShift").addEventListener("click", closeShift);
 $("btnSync").addEventListener("click", async ()=>{ setMsg("saleMsg","جارٍ المزامنة...",null); try{ const r=await api("/api/sync/run",{method:"POST", body:{warehouse_id:$("warehouseId").value.trim()}}); setMsg("saleMsg","تمت المزامنة: "+JSON.stringify(r.pushed), true); await refreshSync(); } catch(e){ setMsg("saleMsg","فشل المزامنة: "+e.message,false); await refreshSync(); } });
 window.addEventListener("online", refreshSync); window.addEventListener("offline", refreshSync);
 
