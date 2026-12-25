@@ -41,8 +41,18 @@ function stepDots(idx, total) {
 function renderAuth(setup, msg = "", ok = null) {
   $("appShell").hidden = true;
   $("authShell").hidden = false;
-  const state = setup?.state || "ready";
-  currentState = state;
+  const serverState = setup?.state || "ready";
+  const steps = ["needs_manager", "needs_activation", "needs_config", "needs_extra_users"];
+  const serverIdx = steps.indexOf(serverState);
+  let state = serverState;
+  if (wizardOverride && serverState !== "ready") {
+    const ovIdx = steps.indexOf(wizardOverride);
+    if (ovIdx !== -1 && ovIdx <= serverIdx) state = wizardOverride;
+    else wizardOverride = null;
+  } else {
+    wizardOverride = null;
+  }
+  currentState = serverState;
   const titles = {
     needs_manager: "الخطوة 1: إنشاء حساب المدير",
     needs_activation: "الخطوة 2: مفتاح التنشيط",
@@ -57,13 +67,14 @@ function renderAuth(setup, msg = "", ok = null) {
     needs_extra_users: "يمكنك إنشاء حساب مدير ثانٍ أو حساب كاشير الآن، أو تخطّي هذه الخطوة وإضافتها من الإعدادات.",
     ready: "أدخل اسم المستخدم / الإيميل وكلمة المرور للدخول إلى التطبيق.",
   };
-  const steps = ["needs_manager", "needs_activation", "needs_config", "needs_extra_users"];
   const stepIdx = steps.indexOf(state);
   const stepNames = ["حساب المدير", "التنشيط", "إعدادات النشاط", "حسابات إضافية"];
-  $("authStep").textContent = state === "ready" ? "تَدبير POS — تطبيق محلي" : `تهيئة النظام • الخطوة ${stepIdx + 1} من 4: ${stepNames[stepIdx] || ""}`;
-  $("authTitle").textContent = titles[state] || "تَدبير";
-  $("authDesc").textContent = descs[state] || "";
-  $("authFooter").innerHTML = state === "ready" ? "" : stepDots(stepIdx, 4);
+  $("authStep").textContent = state === "ready" ? "تَدبير POS — تطبيق محلي"
+    : state === "edit_manager" ? "تهيئة النظام • تعديل حساب المدير"
+    : `تهيئة النظام • الخطوة ${stepIdx + 1} من 4: ${stepNames[stepIdx] || ""}`;
+  $("authTitle").textContent = titles[state] || (state === "edit_manager" ? "تعديل بيانات حساب المدير" : "تَدبير");
+  $("authDesc").textContent = descs[state] || (state === "edit_manager" ? "يمكنك تعديل الاسم الظاهر أو كلمة المرور لحساب المدير الحالي ثم العودة." : "");
+  $("authFooter").innerHTML = (state === "ready" || state === "edit_manager") ? "" : stepDots(stepIdx, 4);
   setMsg("authMsg", msg, ok);
 
   if (state === "needs_manager") {
@@ -87,18 +98,65 @@ function renderAuth(setup, msg = "", ok = null) {
         renderAuth(r.setup);
       } catch (e) { setMsg("authMsg", e.message, false); }
     };
+  } else if (state === "edit_manager") {
+    $("authBody").innerHTML = `<div class="muted small">جارٍ تحميل بيانات الحساب...</div>`;
+    (async () => {
+      try {
+        const me = await api("/api/auth/me");
+        const u = me.user || {};
+        $("authBody").innerHTML = `
+          <div class="row">
+            <label>اسم المستخدم / الإيميل<input id="weUser" value="${esc(u.username || "")}" disabled /></label>
+            <label>الاسم الظاهر في السجل<input id="weName" value="${esc(u.name || "")}" /></label>
+          </div>
+          <div class="row">
+            <label>كلمة مرور جديدة (اختياري)<input id="wePass" type="password" autocomplete="new-password" placeholder="اتركه فارغًا للإبقاء على الحالية" /></label>
+            <label>تأكيد كلمة المرور<input id="wePass2" type="password" autocomplete="new-password" /></label>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button id="weBack" class="ghost" type="button">العودة للخطوة التالية</button>
+            <button id="weSave" class="primary">حفظ التعديل</button>
+          </div>`;
+        $("weBack").onclick = () => { wizardOverride = null; renderAuth(setup); };
+        $("weSave").onclick = async () => {
+          try {
+            if ($("wePass").value && $("wePass").value !== $("wePass2").value) throw new Error("كلمتا المرور غير متطابقتين");
+            const body = { display_name: $("weName").value.trim() };
+            if ($("wePass").value) body.password = $("wePass").value;
+            await api("/api/users/" + encodeURIComponent(u.id), { method: "PATCH", body });
+            wizardOverride = null;
+            renderAuth(setup, "تم حفظ تعديل حساب المدير ✅", true);
+          } catch (e) { setMsg("authMsg", e.message, false); }
+        };
+      } catch (e) { setMsg("authMsg", e.message, false); }
+    })();
   } else if (state === "needs_activation") {
     $("authBody").innerHTML = `
       <label>مفتاح التنشيط
         <textarea id="waKey" rows="4" dir="ltr" spellcheck="false" placeholder="TDBR1...." style="font-family:Consolas,monospace;font-size:12px;direction:ltr;text-align:left"></textarea>
       </label>
       <div class="muted small">الصق المفتاح كما استلمته من مالك النظام. يبدأ بـ <code dir="ltr">TDBR1.</code> ويعمل بدون إنترنت. تجنّب إضافة مسافات أو أسطر إضافية.</div>
-      <br/><button id="waSubmit" class="primary">تفعيل النظام</button>`;
+      <div class="row" style="margin-top:10px">
+        <button id="waBack" class="ghost" type="button">رجوع لتعديل حساب المدير</button>
+        <button id="waReset" class="ghost" type="button">نسيت بيانات المدير؟ إعادة تعيين</button>
+        <button id="waSubmit" class="primary">تفعيل النظام</button>
+      </div>`;
+    $("waBack").onclick = () => { wizardOverride = "edit_manager"; renderAuth(setup); };
+    $("waReset").onclick = async () => {
+      if (!confirm("سيتم حذف حساب المدير الحالي والعودة لخطوة إنشاء حساب جديد (البيانات الأخرى محفوظة). هل تريد المتابعة؟")) return;
+      try {
+        const r = await api("/api/setup/reset-manager", { method: "POST", body: {} });
+        localStorage.removeItem(TOKEN_KEY);
+        wizardOverride = null;
+        renderAuth(r.setup, "تمت إعادة التعيين — أنشئ حساب المدير من جديد ✅", true);
+      } catch (e) { setMsg("authMsg", e.message, false); }
+    };
     $("waSubmit").onclick = async () => {
       try {
         const key = $("waKey").value.trim();
         if (!key) throw new Error("الرجاء لصق مفتاح التنشيط");
         const r = await api("/api/setup/activate", { method: "POST", body: { key } });
+        wizardOverride = null;
         renderAuth(r.setup, "تم التفعيل بنجاح ✅", true);
       } catch (e) { setMsg("authMsg", e.message, false); }
     };
@@ -129,7 +187,11 @@ function renderAuth(setup, msg = "", ok = null) {
         <label id="wcTaxNameWrap">اسم الضريبة<input id="wcTaxName" value="VAT" disabled /></label>
         <label id="wcTaxRateWrap">النسبة %<input id="wcTaxRate" type="number" step="0.01" value="0" disabled /></label>
       </div>
-      <button id="wcSubmit" class="primary">حفظ التهيئة والمتابعة</button>`;
+      <div class="row" style="margin-top:10px">
+        <button id="wcBack" class="ghost" type="button">رجوع</button>
+        <button id="wcSubmit" class="primary">حفظ التهيئة والمتابعة</button>
+      </div>`;
+    $("wcBack").onclick = () => { wizardOverride = "needs_activation"; renderAuth(setup); };
     $("wcChoices").querySelectorAll("[data-biz]").forEach((el) => el.onclick = () => {
       bizType = el.getAttribute("data-biz");
       $("wcChoices").querySelectorAll(".choice").forEach((c) => c.classList.remove("sel"));
@@ -152,7 +214,7 @@ function renderAuth(setup, msg = "", ok = null) {
     };
   } else if (state === "needs_extra_users") {
     extraRows = [{ username: "", display_name: "", password: "", role: "cashier" }];
-    renderExtraUsers();
+    renderExtraUsers(setup);
   } else {
     $("authBody").innerHTML = `
       <div class="row">
@@ -170,7 +232,7 @@ function renderAuth(setup, msg = "", ok = null) {
   }
 }
 
-function renderExtraUsers() {
+function renderExtraUsers(setup) {
   $("authBody").innerHTML = `
     <div id="extraRows">${extraRows.map((u, i) => `
       <div class="user-row" data-i="${i}">
@@ -185,17 +247,19 @@ function renderExtraUsers() {
         </div>
       </div>`).join("")}</div>
     <div class="row">
+      <button id="exBack" class="ghost" type="button">رجوع</button>
       <button id="exAdd" class="ghost">+ إضافة حساب آخر</button>
-      <button id="exSkip" class="ghost">تخطّى (أضيفها لاحقًا من الإعدادات)</button>
-      <button id="exFinish" class="primary">حفظ الحسابات وفتح النظام</button>
+      <button id="exSkip" class="ghost">تخطّى (لاحقًا)</button>
+      <button id="exFinish" class="primary">حفظ وفتح النظام</button>
     </div>`;
   $("authBody").querySelectorAll(".user-row").forEach((row) => {
     const i = Number(row.getAttribute("data-i"));
     row.querySelectorAll("[data-f]").forEach((inp) => inp.addEventListener("input", () => { extraRows[i][inp.getAttribute("data-f")] = inp.value; }));
   });
+  $("exBack").onclick = () => { wizardOverride = "needs_config"; renderAuth(setup); };
   $("exAdd").onclick = () => {
     extraRows.push({ username: "", display_name: "", password: "", role: "cashier" });
-    renderExtraUsers();
+    renderExtraUsers(setup);
   };
   async function finish(skip) {
     try {

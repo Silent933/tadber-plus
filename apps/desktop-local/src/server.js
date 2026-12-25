@@ -150,6 +150,21 @@ async function handle(req, res) {
       const login = localLogin(db, user.username, body.password);
       return json(res, 200, { ok: true, user: login.user, token: login.token, setup: setupState(db) });
     }
+    if (m === "POST" && p === "/api/setup/reset-manager") {
+      const st = setupState(db);
+      if (st.state !== "needs_activation") throw new CloudError("إعادة تعيين حساب المدير متاحة فقط قبل التنشيط", 403);
+      const sales = db.prepare("select count(*) c from local_sales").get().c;
+      const variants = db.prepare("select count(*) c from local_variants").get().c;
+      if (sales || variants) throw new CloudError("لا يمكن إعادة التعيين بعد إدخال بيانات العمل", 403);
+      const before = db.prepare("select id, username, display_name, role from local_users").all();
+      transaction(db, () => {
+        db.prepare("delete from local_sessions").run();
+        db.prepare("delete from local_users").run();
+      });
+      logActivity(db, { id: "system", name: "النظام", role: "system", tenant_id: null },
+        "setup.manager.reset", "local_users", null, { before });
+      return json(res, 200, { ok: true, setup: setupState(db) });
+    }
     if (m === "POST" && p === "/api/setup/activate") {
       const a = actor(req);
       if (a.role !== "manager") throw new CloudError("التنشيط للمدير فقط", 403);
