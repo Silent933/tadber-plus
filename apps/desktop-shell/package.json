@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@tadber/desktop-shell",
   "private": true,
   "version": "0.0.1",
@@ -17,8 +17,8 @@
     "@tadber/desktop-local": "0.0.1"
   },
   "devDependencies": {
-    "electron": "^31.7.7",
-    "electron-builder": "^24.13.3"
+    "electron": "44.13.3",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.tadber.desktoppos",
@@ -29,7 +29,7 @@
       "package.json"
     ],
     "extraResources": [
-      { "from": "../desktop-local", "to": "desktop-local", "filter": ["**/*"] },
+      { "from": "../desktop-local", "to": "desktop-local", "filter": ["**/*", "!**/.env", "!**/.env.*", "!**/.tadber/**", "!**/*.sqlite", "!**/*.sqlite-wal", "!**/*.sqlite-shm"] },
       { "from": "../desktop-pos", "to": "desktop-pos", "filter": ["**/*"] }
     ],
     "win": {
@@ -38,8 +38,10 @@
       ]
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
       "artifactName": "Tadber-POS-Setup-${version}.${ext}"
     }
   }

@@ -1,70 +1,54 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>تدبير POS (محلي)</title>
+  <title>تدبير POS — تطبيق سطح المكتب</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="top">
-    <div>
-      <div class="brand">تدبير — نقطة بيع محلية</div>
-      <div class="muted" id="statusLine">يعمل محليًا على هذا الجهاز. المزامنة عند الاتصال.</div>
-    </div>
-    <div class="top-actions">
-      <span id="syncBadge" class="badge">جاهز</span>
-      <button id="btnSync" class="ghost">مزامنة الآن</button>
-      <button id="btnLogout" class="ghost">خروج</button>
-    </div>
-  </header>
-
-  <main class="layout">
-    <section class="panel">
-      <h2>تسجيل الدخول (للمزامنة)</h2>
-      <div class="row">
-        <label>البريد<input id="email" type="email" autocomplete="username" /></label>
-        <label>كلمة المرور<input id="password" type="password" autocomplete="current-password" /></label>
-        <button id="btnLogin" class="primary">دخول</button>
-      </div>
-      <p class="muted small">تُستخدم جلسة Supabase (RLS). لا تُحفظ كلمة المرور. بدون إنترنت يمكن البيع محليًا.</p>
+  <!-- Setup wizard / Login -->
+  <div id="authShell" class="auth-shell">
+    <div class="auth-card">
+      <div class="auth-brand">تَدبير <span class="muted small">POS محلي</span></div>
+      <div id="authStep" class="muted small"></div>
+      <h1 id="authTitle"></h1>
+      <p id="authDesc" class="muted"></p>
+      <div id="authBody"></div>
       <div id="authMsg" class="msg"></div>
-    </section>
+      <div id="authFooter" class="step-dots"></div>
+    </div>
+  </div>
 
-    <section class="panel">
-      <h2>إعداد الجهاز / الوردية</h2>
-      <div class="row">
-        <label>warehouse_id<input id="warehouseId" placeholder="UUID المستودع" /></label>
-        <label>branch_id<input id="branchId" placeholder="UUID الفرع" /></label>
-        <label>terminal_id<input id="terminalId" placeholder="UUID الكاشير (اختياري)" /></label>
-        <label>العملة<input id="currency" value="USD" /></label>
-        <button id="btnSaveSettings" class="ghost">حفظ</button>
-        <button id="btnPull" class="ghost">سحب الكتالوج/المخزون</button>
+  <!-- Main POS app -->
+  <div id="appShell" class="app-shell" hidden>
+    <header class="top">
+      <div>
+        <div class="brand">تَدبير — نقطة بيع محلية</div>
+        <div class="muted small" id="statusLine">يعمل محليًا على هذا الجهاز.</div>
       </div>
-      <div class="row">
-        <label>رصيد افتتاح<input id="openingCash" type="number" step="0.01" value="0" /></label>
-        <button id="btnOpenShift" class="ghost">فتح وردية</button>
-        <label>رصيد إقفال<input id="closingCash" type="number" step="0.01" /></label>
-        <button id="btnCloseShift" class="ghost">إقفال وردية</button>
-        <span id="shiftInfo" class="muted small"></span>
+      <div class="top-actions">
+        <span id="actorBadge" class="badge"></span>
+        <span id="syncBadge" class="badge">جاهز</span>
+        <button id="btnManager" class="ghost manager-only" hidden>لوحة المدير (السجل / المستخدمون / الإعدادات)</button>
+        <button id="btnLogout" class="ghost">خروج</button>
       </div>
-      <div id="settingsMsg" class="msg"></div>
-    </section>
+    </header>
 
-    <section class="grid2">
-      <div class="panel">
+    <main class="layout">
+      <section class="panel printable">
         <h2>المنتجات (بحث/باركود)</h2>
         <div class="row">
           <input id="search" placeholder="اسم / SKU / باركود" />
           <button id="btnSearch" class="ghost">بحث</button>
         </div>
         <div id="catalog" class="list"></div>
-      </div>
+      </section>
 
-      <div class="panel">
+      <section class="panel printable">
         <h2>السلة / الفاتورة</h2>
         <div id="cart" class="list"></div>
-        <div class="totals">الإجمالي: <strong id="total">0.00</strong> <span id="cur">USD</span></div>
+        <div class="totals">الإجمالي: <strong id="total">0.00</strong> <span id="cur">SYP</span></div>
         <div class="row">
           <label>طريقة الدفع<input id="payMethod" value="cash" /></label>
           <label>المبلغ<input id="payAmount" type="number" step="0.01" /></label>
@@ -72,25 +56,109 @@
         <label>ملاحظة<input id="note" /></label>
         <div class="row">
           <button id="btnSave" class="primary">حفظ الفاتورة (محليًا)</button>
-          <button id="btnPrint" class="ghost">طباعة</button>
+          <button id="btnPrint" class="ghost">طباعة إيصال</button>
           <button id="btnDrawer" class="ghost">فتح الدرج</button>
         </div>
         <div id="saleMsg" class="msg"></div>
-      </div>
-    </section>
+      </section>
 
-    <section class="grid2">
-      <div class="panel">
-        <h2>حالة المزامنة / Outbox</h2>
+      <section class="panel">
+        <h2>الوردية</h2>
+        <div id="shiftInfo" class="muted small"></div>
+        <div class="row">
+          <label>رصيد افتتاح<input id="openingCash" type="number" step="0.01" value="0" /></label>
+          <button id="btnOpenShift" class="ghost">فتح وردية</button>
+          <label>رصيد إقفال<input id="closingCash" type="number" step="0.01" /></label>
+          <button id="btnCloseShift" class="ghost">إقفال وردية</button>
+        </div>
+        <div id="shiftMsg" class="msg"></div>
+      </section>
+
+      <section class="panel manager-only" id="syncPanel" hidden>
+        <h2>المزامنة والسحابة</h2>
         <div id="syncInfo" class="muted small"></div>
+        <div class="row">
+          <button id="btnSync" class="ghost">مزامنة الآن</button>
+          <button id="btnSyncLogs" class="ghost">إرسال سجل العمليات للسحابة</button>
+        </div>
+        <div id="cloudMsg" class="msg"></div>
+        <h3>Outbox</h3>
         <div id="outbox" class="list small"></div>
-      </div>
-      <div class="panel">
-        <h2>تعارضات / أخطاء</h2>
+        <h3>تعارضات</h3>
         <div id="conflicts" class="list small"></div>
-      </div>
-    </section>
-  </main>
+      </section>
+
+      <!-- Manager-only console: LOG / Users / Settings -->
+      <section class="panel manager-only" id="managerPanel" hidden>
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">لوحة المدير</h2>
+          <div class="tabs">
+            <button class="tab active" data-tab="log">سجل العمليات (LOG)</button>
+            <button class="tab" data-tab="users">الحسابات</button>
+            <button class="tab" data-tab="settings">التهيئة والسحابة</button>
+          </div>
+        </div>
+
+        <div id="tab-log" class="tab-body">
+          <p class="muted small">كل عملية تظهر مع اسم الحساب الذي نفّذها والدور والوقت. هذا السجل لا يظهر للكاشير.</p>
+          <div class="row">
+            <label>بحث باسم المستخدم<input id="logActor" placeholder="الاسم..." /></label>
+            <label>بحث بالعملية<input id="logAction" placeholder="مثل pos.sale.created" /></label>
+            <button id="btnLogFilter" class="ghost">تصفية</button>
+            <a id="btnLogExport" class="ghost link-btn" href="/api/audit/export" download>تصدير CSV</a>
+          </div>
+          <div id="auditLog" class="list small"></div>
+        </div>
+
+        <div id="tab-users" class="tab-body" hidden>
+          <p class="muted small">إنشاء حساب مدير أو كاشير. تُحفظ كلمات المرور مُشفّرة محليًا (scrypt) ولا تُعرض.</p>
+          <div class="row">
+            <label>اسم المستخدم / الإيميل<input id="newUser" /></label>
+            <label>الاسم الظاهر في السجل<input id="newUserName" /></label>
+            <label>كلمة المرور<input id="newUserPass" type="password" /></label>
+            <label>الدور<select id="newUserRole"><option value="cashier">كاشير</option><option value="manager">مدير</option></select></label>
+            <button id="btnAddUser" class="primary">إضافة حساب</button>
+          </div>
+          <div id="usersList" class="list small"></div>
+          <div id="usersMsg" class="msg"></div>
+        </div>
+
+        <div id="tab-settings" class="tab-body" hidden>
+          <div class="row">
+            <label>نوع النشاط<select id="setBusiness">
+              <option value="cosmetics">مستحضرات تجميل</option><option value="grocery">بقالة / مواد غذائية</option>
+              <option value="clothing">ملابس</option><option value="pharmacy">صيدلية</option>
+              <option value="restaurant">مطعم</option><option value="general">عام</option>
+            </select></label>
+            <label>العملة<input id="setCurrency" /></label>
+            <label>سعر الصرف<input id="setRate" type="number" step="0.0001" /></label>
+            <label>الفرع (UUID)<input id="setBranch" /></label>
+            <label>المستودع (UUID)<input id="setWarehouse" /></label>
+            <label>الطرفية (UUID)<input id="setTerminal" /></label>
+            <button id="btnSaveSettings" class="primary">حفظ التهيئة</button>
+          </div>
+          <div class="row">
+            <label>طرق الدفع (مفصولة بفاصلة)<input id="setPayments" placeholder="cash, sham_cash, card" /></label>
+            <label><input type="checkbox" id="setTaxEnabled" /> تفعيل الضريبة</label>
+            <label>اسم الضريبة<input id="setTaxName" /></label>
+            <label>النسبة %<input id="setTaxRate" type="number" step="0.01" value="0" /></label>
+          </div>
+          <div id="settingsMsg" class="msg"></div>
+          <hr />
+          <h3>ربط السحابة (للمزامنة عند الاتصال)</h3>
+          <p class="muted small">إدخال بيانات Supabase Auth للمدير فقط. لا تُحفظ كلمة المرور في قاعدة البيانات المحلية.</p>
+          <div class="row">
+            <label>إيميل Supabase<input id="cloudEmail" type="email" /></label>
+            <label>كلمة المرور<input id="cloudPassword" type="password" /></label>
+            <button id="btnCloudLogin" class="ghost">ربط / تسجيل دخول سحابي</button>
+            <button id="btnCloudLogout" class="ghost">فصل السحابة</button>
+          </div>
+          <div id="cloudStatus" class="muted small"></div>
+          <div id="activationInfo" class="muted small"></div>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script src="/app.js"></script>
 </body>

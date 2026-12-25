@@ -1,52 +1,303 @@
-﻿const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = "tadber_local_token";
+const $ = (id) => document.getElementById(id);
+const token = () => localStorage.getItem(TOKEN_KEY) || "";
 let cart = [];
 let lastReceipt = null;
+let currentState = null;
+let currentUser = null;
+let config = {};
+let bizType = "cosmetics";
+let extraRows = [];
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const headers = { "Content-Type": "application/json" };
+  const t = token();
+  if (t) headers["x-tadber-session"] = t;
+  const res = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !path.includes("/auth/login")) {
+    localStorage.removeItem(TOKEN_KEY);
+    renderAuth({ state: "ready" });
+    throw new Error("انتهت الجلسة، يرجى تسجيل الدخول");
+  }
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
 }
+
 function money(n) { return Number(n || 0).toFixed(2); }
-function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c])); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function setMsg(id, text, ok) { const el = $(id); if (!el) return; el.textContent = text || ""; el.className = "msg " + (ok == null ? "" : ok ? "ok" : "err"); }
 
-async function refreshSession() {
+const BUSINESS_TYPES = [
+  ["cosmetics", "مستحضرات تجميل"], ["grocery", "بقالة / مواد غذائية"], ["clothing", "ملابس"],
+  ["pharmacy", "صيدلية"], ["restaurant", "مطعم"], ["general", "نشاط عام"],
+];
+const DEFAULT_PAYMENTS = ["cash", "sham_cash", "card", "credit"];
+
+// ---------------- Auth / Setup wizard ----------------
+function stepDots(idx, total) {
+  return Array.from({ length: total }, (_, i) => `<span class="dot ${i <= idx ? "on" : ""}"></span>`).join("");
+}
+function renderAuth(setup, msg = "", ok = null) {
+  $("appShell").hidden = true;
+  $("authShell").hidden = false;
+  const state = setup?.state || "ready";
+  currentState = state;
+  const titles = {
+    needs_manager: "الخطوة 1: إنشاء حساب المدير",
+    needs_activation: "الخطوة 2: مفتاح التنشيط",
+    needs_config: "الخطوة 3: تهيئة النشاط التجاري",
+    needs_extra_users: "الخطوة 4: حسابات إضافية (اختياري)",
+    ready: "تسجيل الدخول",
+  };
+  const descs = {
+    needs_manager: "أنشئ حساب المدير الأول (بريد إلكتروني أو اسم مستخدم + كلمة مرور). سيظهر اسمك في سجل العمليات.",
+    needs_activation: "أدخل مفتاح التنشيط الذي سلّمك إياه مالك النظام. يعمل التنشيط بدون إنترنت.",
+    needs_config: "حدّد طريقة عمل المحل. يمكن تعديل كل هذه الخيارات لاحقًا من الإعدادات.",
+    needs_extra_users: "يمكنك إنشاء حساب مدير ثانٍ أو حساب كاشير الآن، أو تخطّي هذه الخطوة وإضافتها من الإعدادات.",
+    ready: "أدخل اسم المستخدم / الإيميل وكلمة المرور للدخول إلى التطبيق.",
+  };
+  $("authStep").textContent = `تهيئة النظام • ${Object.keys(titles).indexOf(state) + 1} / 4`;
+  $("authTitle").textContent = titles[state] || "تَدبير";
+  $("authDesc").textContent = descs[state] || "";
+  $("authFooter").innerHTML = stepDots(state === "ready" ? 3 : Object.keys(titles).indexOf(state), 4);
+  setMsg("authMsg", msg, ok);
+
+  if (state === "needs_manager") {
+    $("authBody").innerHTML = `
+      <div class="row">
+        <label>الإيميل أو اسم المستخدم<input id="wmUser" autocomplete="username" /></label>
+        <label>الاسم الظاهر في السجل<input id="wmName" placeholder="مثال: عبدالرحمن" /></label>
+      </div>
+      <div class="row">
+        <label>كلمة المرور (6 أحرف فأكثر)<input id="wmPass" type="password" autocomplete="new-password" /></label>
+        <label>تأكيد كلمة المرور<input id="wmPass2" type="password" autocomplete="new-password" /></label>
+      </div>
+      <button id="wmSubmit" class="primary">إنشاء حساب المدير والمتابعة</button>`;
+    $("wmSubmit").onclick = async () => {
+      try {
+        if ($("wmPass").value !== $("wmPass2").value) throw new Error("كلمتا المرور غير متطابقتين");
+        const r = await api("/api/setup/manager", { method: "POST", body: {
+          username: $("wmUser").value.trim(), display_name: $("wmName").value.trim(), password: $("wmPass").value,
+        } });
+        localStorage.setItem(TOKEN_KEY, r.token);
+        renderAuth(r.setup);
+      } catch (e) { setMsg("authMsg", e.message, false); }
+    };
+  } else if (state === "needs_activation") {
+    $("authBody").innerHTML = `
+      <label>مفتاح التنشيط<textarea id="waKey" rows="3" placeholder="TDBR1...."></textarea></label>
+      <br/><button id="waSubmit" class="primary">تفعيل النظام</button>`;
+    $("waSubmit").onclick = async () => {
+      try {
+        const r = await api("/api/setup/activate", { method: "POST", body: { key: $("waKey").value.trim() } });
+        renderAuth(r.setup, "تم التفعيل بنجاح ✅", true);
+      } catch (e) { setMsg("authMsg", e.message, false); }
+    };
+  } else if (state === "needs_config") {
+    $("authBody").innerHTML = `
+      <div class="muted small">نوع النشاط التجاري:</div>
+      <div class="choice-grid" id="wcChoices">${BUSINESS_TYPES.map(([k, label]) =>
+        `<div class="choice ${k === bizType ? "sel" : ""}" data-biz="${k}">${label}</div>`).join("")}</div>
+      <div class="row">
+        <label>الدولة<input id="wcCountry" value="SY" /></label>
+        <label>اللغة<select id="wcLang"><option value="ar">العربية</option><option value="en">English</option></select></label>
+        <label>العملة<input id="wcCurrency" value="SYP" /></label>
+        <label>سعر الصرف يدويًا<input id="wcRate" type="number" step="0.0001" value="1" /></label>
+      </div>
+      <div class="row">
+        <label>الفرع (UUID اختياري)<input id="wcBranch" placeholder="للمزامنة السحابية" /></label>
+        <label>المستودع (UUID اختياري)<input id="wcWarehouse" placeholder="للمزامنة السحابية" /></label>
+        <label>الطرفية (UUID اختياري)<input id="wcTerminal" /></label>
+      </div>
+      <div class="muted small">طرق الدفع المسموحة:</div>
+      <div class="row">${DEFAULT_PAYMENTS.map((p) =>
+        `<label class="inline"><input type="checkbox" class="wcPay" value="${p}" checked /> ${p === "sham_cash" ? "شام كاش" : p}</label>`).join("")}</div>
+      <div class="row">
+        <label class="inline"><input type="checkbox" id="wcTax" /> تفعيل الضريبة (معطّلة افتراضيًا)</label>
+        <label>اسم الضريبة<input id="wcTaxName" value="VAT" /></label>
+        <label>النسبة %<input id="wcTaxRate" type="number" step="0.01" value="0" /></label>
+      </div>
+      <button id="wcSubmit" class="primary">حفظ التهيئة والمتابعة</button>`;
+    $("wcChoices").querySelectorAll("[data-biz]").forEach((el) => el.onclick = () => {
+      bizType = el.getAttribute("data-biz");
+      $("wcChoices").querySelectorAll(".choice").forEach((c) => c.classList.remove("sel"));
+      el.classList.add("sel");
+    });
+    $("wcSubmit").onclick = async () => {
+      try {
+        const r = await api("/api/setup/config", { method: "POST", body: {
+          business_type: bizType, country: $("wcCountry").value.trim(), language: $("wcLang").value,
+          currency_code: $("wcCurrency").value.trim(), exchange_rate: $("wcRate").value,
+          branch_id: $("wcBranch").value.trim(), warehouse_id: $("wcWarehouse").value.trim(), terminal_id: $("wcTerminal").value.trim(),
+          payment_methods: [...document.querySelectorAll(".wcPay:checked")].map((c) => c.value),
+          tax_enabled: $("wcTax").checked, tax_name: $("wcTaxName").value.trim(), tax_rate: $("wcTaxRate").value,
+        } });
+        config = r.config;
+        renderAuth(r.setup, "تم حفظ التهيئة ✅", true);
+      } catch (e) { setMsg("authMsg", e.message, false); }
+    };
+  } else if (state === "needs_extra_users") {
+    extraRows = [{ username: "", display_name: "", password: "", role: "cashier" }];
+    renderExtraUsers();
+  } else {
+    $("authBody").innerHTML = `
+      <div class="row">
+        <label>اسم المستخدم / الإيميل<input id="wlUser" autocomplete="username" /></label>
+        <label>كلمة المرور<input id="wlPass" type="password" autocomplete="current-password" /></label>
+      </div>
+      <button id="wlSubmit" class="primary">دخول</button>`;
+    $("wlSubmit").onclick = async () => {
+      try {
+        const r = await api("/api/auth/login", { method: "POST", body: { username: $("wlUser").value.trim(), password: $("wlPass").value } });
+        localStorage.setItem(TOKEN_KEY, r.token);
+        await enterApp();
+      } catch (e) { setMsg("authMsg", e.message, false); }
+    };
+  }
+}
+
+function renderExtraUsers() {
+  $("authBody").innerHTML = `
+    <div id="extraRows">${extraRows.map((u, i) => `
+      <div class="user-row" data-i="${i}">
+        <div class="row">
+          <label>اسم المستخدم / الإيميل<input data-f="username" value="${esc(u.username)}" /></label>
+          <label>الاسم الظاهر<input data-f="display_name" value="${esc(u.display_name)}" /></label>
+          <label>كلمة المرور<input data-f="password" type="password" /></label>
+          <label>الدور<select data-f="role">
+            <option value="cashier" ${u.role === "cashier" ? "selected" : ""}>كاشير</option>
+            <option value="manager" ${u.role === "manager" ? "selected" : ""}>مدير</option>
+          </select></label>
+        </div>
+      </div>`).join("")}</div>
+    <div class="row">
+      <button id="exAdd" class="ghost">+ إضافة حساب آخر</button>
+      <button id="exSkip" class="ghost">تخطّى (أضيفها لاحقًا من الإعدادات)</button>
+      <button id="exFinish" class="primary">حفظ الحسابات وفتح النظام</button>
+    </div>`;
+  $("authBody").querySelectorAll(".user-row").forEach((row) => {
+    const i = Number(row.getAttribute("data-i"));
+    row.querySelectorAll("[data-f]").forEach((inp) => inp.addEventListener("input", () => { extraRows[i][inp.getAttribute("data-f")] = inp.value; }));
+  });
+  $("exAdd").onclick = () => {
+    extraRows.push({ username: "", display_name: "", password: "", role: "cashier" });
+    renderExtraUsers();
+  };
+  async function finish(skip) {
+    try {
+      const users = skip ? [] : extraRows.filter((u) => u.username.trim());
+      const r = await api("/api/setup/extra-users", { method: "POST", body: skip ? { skip: true } : { users } });
+      await enterApp(r.setup);
+    } catch (e) { setMsg("authMsg", e.message, false); }
+  }
+  $("exSkip").onclick = () => finish(true);
+  $("exFinish").onclick = () => finish(false);
+}
+
+// ---------------- Main app ----------------
+async function enterApp() {
+  const me = await api("/api/auth/me");
+  if (!me.user) { renderAuth(me.setup); return; }
+  currentUser = me.user;
+  currentState = me.setup;
+  $("authShell").hidden = true;
+  $("appShell").hidden = false;
+  const isManager = currentUser.role === "manager";
+  document.querySelectorAll(".manager-only").forEach((el) => { el.hidden = !isManager; });
+  $("actorBadge").textContent = `${currentUser.name} (${isManager ? "مدير" : "كاشير"})`;
+  $("actorBadge").className = "badge role";
+  $("statusLine").textContent = `مرحبًا ${currentUser.name} • يعمل محليًا على هذا الجهاز • ${me.cloud?.signedIn ? "السحابة متصلة" : "السحابة غير متصلة (أوفلاين)"}`;
+  $("cur").textContent = (config.currency_code || "SYP");
+  await loadSettings();
+  await doSearch();
+  await refreshSync();
+}
+
+async function loadSettings() {
   try {
-    const s = await api("/api/session");
-    $("statusLine").textContent = s.signedIn ? `مسجل الدخول: ${s.email || ""} | tenant: ${s.tenant_id || "غير معروف"} | محلي 100%` : "غير مسجل (يمكن البيع محليًا، لكن المزامنة تحتاج تسجيل دخول).";
-    $("btnLogout").style.display = s.signedIn ? "inline-block" : "none";
-  } catch (e) { $("statusLine").textContent = "تعذر قراءة الجلسة المحلية."; }
+    const s = await api("/api/settings");
+    config = s.config || {};
+    $("cur").textContent = config.currency_code || "SYP";
+    $("setBusiness").value = config.business_type || "general";
+    $("setCurrency").value = config.currency_code || "SYP";
+    $("setRate").value = config.exchange_rate || 1;
+    $("setBranch").value = config.branch_id || "";
+    $("setWarehouse").value = config.warehouse_id || "";
+    $("setTerminal").value = config.terminal_id || "";
+    $("setPayments").value = (config.payment_methods || []).join(", ");
+    $("setTaxEnabled").checked = !!config.tax_enabled;
+    $("setTaxName").value = config.tax_name || "VAT";
+    $("setTaxRate").value = config.tax_rate || 0;
+    $("payMethod").value = (config.payment_methods || [])[0] || "cash";
+    const a = s.activation;
+    if (a) $("activationInfo").textContent = `مفتاح التنشيط: ${a.tid} | الباقة: ${a.plan} | الحد الأقصى للمستخدمين: ${a.max_users} | بصمة المفتاح: ${a.key_fingerprint}`;
+  } catch {}
 }
-async function refreshSettings() {
-  const s = await api("/api/settings");
-  $("warehouseId").value = s.warehouse_id || "";
-  $("branchId").value = s.branch_id || "";
-  $("terminalId").value = s.terminal_id || "";
-  $("currency").value = s.currency_code || "USD";
-  $("cur").textContent = $("currency").value || "USD";
-}
+
 async function refreshSync() {
+  if (!currentUser || currentUser.role !== "manager") return;
   try {
     const s = await api("/api/sync/status");
     $("syncBadge").textContent = navigator.onLine ? `معلّق: ${s.pending} | تعارض: ${s.conflicts}` : `أوفلاين | معلّق: ${s.pending}`;
-    $("syncBadge").style.background = s.pending > 0 ? "#fff8e6" : "#eef7f1";
     $("syncInfo").textContent = `آخر سحب: ${s.lastPull || "—"} | آخر مزامنة: ${s.lastSync || "—"} | أخطاء: ${s.errors} | معلّق: ${s.pending} | تعارضات: ${s.conflicts}`;
-    $("shiftInfo").textContent = s.activeShiftId ? `وردية مفتوحة: ${String(s.activeShiftId).slice(0,8)}` : "لا توجد وردية مفتوحة محليًا.";
+    $("shiftInfo").textContent = s.activeShiftId ? `وردية مفتوحة: ${String(s.activeShiftId).slice(0, 8)}` : "لا توجد وردية مفتوحة محليًا.";
     const out = await api("/api/sync/outbox");
-    $("outbox").innerHTML = (out.items || []).slice(0, 20).map((e) => `<div class="item"><div><div class="name">${esc(e.event_type)}</div><div class="meta">${esc(String(e.id).slice(0,8))} — ${esc(e.created_at)}</div></div><div class="meta">${esc(e.status)}${e.last_error?` — ${esc(e.last_error)}`:""}</div></div>`).join("") || '<div class="muted small">لا توجد أحداث.</div>';
+    $("outbox").innerHTML = (out.items || []).slice(0, 20).map((e) => `<div class="item"><div><div class="name">${esc(e.event_type)}</div><div class="meta">${esc(String(e.id).slice(0, 8))} — ${esc(e.created_at)}</div></div><div class="meta">${esc(e.status)}${e.last_error ? ` — ${esc(e.last_error)}` : ""}</div></div>`).join("") || '<div class="muted small">لا توجد أحداث.</div>';
     const conf = await api("/api/conflicts");
-    $("conflicts").innerHTML = (conf.items || []).slice(0, 30).map((c) => `<div class="item"><div><div class="name">${esc(c.kind)}</div><div class="meta">${esc(c.message)} ${c.ref_id?`(${esc(String(c.ref_id).slice(0,8))})`:""}</div></div><div>${c.resolved_at?'<span class="meta">تمت المعالجة</span>':`<button class="ghost" data-resolve="${esc(c.id)}">تجاوز</button>`}</div></div>`).join("") || '<div class="muted small">لا توجد تعارضات.</div>';
-    $("conflicts").querySelectorAll("[data-resolve]").forEach((b)=>b.addEventListener("click", async ()=>{ await api("/api/conflicts/resolve",{method:"POST",body:{id:b.getAttribute("data-resolve"), note:"resolved from UI"}}); await refreshSync(); }));
-  } catch (e) { $("syncInfo").textContent = e.message; }
+    $("conflicts").innerHTML = (conf.items || []).slice(0, 30).map((c) => `<div class="item"><div><div class="name">${esc(c.kind)}</div><div class="meta">${esc(c.message)}</div></div><div>${c.resolved_at ? '<span class="meta">تمت المعالجة</span>' : `<button class="ghost" data-resolve="${esc(c.id)}">تجاوز</button>`}</div></div>`).join("") || '<div class="muted small">لا توجد تعارضات.</div>';
+    $("conflicts").querySelectorAll("[data-resolve]").forEach((b) => b.addEventListener("click", async () => {
+      await api("/api/conflicts/resolve", { method: "POST", body: { id: b.getAttribute("data-resolve"), note: "resolved from UI" } });
+      await refreshSync(); await loadAudit();
+    }));
+    const cs = await api("/api/cloud/session");
+    $("cloudStatus").textContent = cs.signedIn ? `متصل بـ ${cs.email}` : "غير متصل بالسحابة — البيع يعمل محليًا.";
+  } catch {}
+}
+
+async function loadAudit() {
+  if (!currentUser || currentUser.role !== "manager") return;
+  try {
+    const q = new URLSearchParams();
+    if ($("logActor").value.trim()) q.set("actor", $("logActor").value.trim());
+    if ($("logAction").value.trim()) q.set("action", $("logAction").value.trim());
+    const r = await api("/api/audit?" + q.toString());
+    $("auditLog").innerHTML = (r.items || []).map((l) => `<div class="item">
+      <div><div class="name">${esc(l.actor_name)} <span class="meta">(${esc(l.actor_role)})</span> — ${esc(l.action)}</div>
+      <div class="meta">${esc(l.created_at)} ${l.entity_type ? `| ${esc(l.entity_type)} ${l.entity_id ? "· " + esc(String(l.entity_id).slice(0, 8)) : ""}` : ""}</div>
+      <div class="log-details">${esc(l.details_json ? JSON.stringify(l.details_json) : "")}</div></div></div>`).join("") || '<div class="muted small">لا توجد عمليات مسجلة.</div>';
+  } catch (e) { setMsg("syncInfo", e.message, false); }
+}
+
+async function loadUsers() {
+  if (!currentUser || currentUser.role !== "manager") return;
+  try {
+    const r = await api("/api/users");
+    $("usersList").innerHTML = (r.items || []).map((u) => `<div class="item">
+      <div><div class="name">${esc(u.display_name)} <span class="meta">(${esc(u.role === "manager" ? "مدير" : "كاشير")})</span></div>
+      <div class="meta">${esc(u.username)} | ${u.is_active ? "نشط" : "معطّل"} | أُنشئ: ${esc(u.created_at)}</div></div>
+      <div><button class="ghost" data-role="${esc(u.id)}">${u.role === "manager" ? "تحويل لكاشير" : "تحويل لمدير"}</button>
+      <button class="ghost" data-toggle="${esc(u.id)}">${u.is_active ? "تعطيل" : "تفعيل"}</button></div></div>`).join("");
+    $("usersList").querySelectorAll("[data-role]").forEach((b) => b.onclick = async () => {
+      const u = (r.items || []).find((x) => x.id === b.getAttribute("data-role"));
+      await api("/api/users/" + encodeURIComponent(u.id), { method: "PATCH", body: { role: u.role === "manager" ? "cashier" : "manager" } });
+      await loadUsers(); await loadAudit();
+    });
+    $("usersList").querySelectorAll("[data-toggle]").forEach((b) => b.onclick = async () => {
+      const u = (r.items || []).find((x) => x.id === b.getAttribute("data-toggle"));
+      try {
+        await api("/api/users/" + encodeURIComponent(u.id), { method: "PATCH", body: { is_active: !u.is_active } });
+        await loadUsers(); await loadAudit();
+      } catch (e) { setMsg("usersMsg", e.message, false); }
+    });
+  } catch (e) { setMsg("usersMsg", e.message, false); }
 }
 
 function renderCatalog(items) {
   $("catalog").innerHTML = (items || []).map((v) => `<div class="item">
-    <div><div class="name">${esc(v.name || v.sku || v.id)}</div><div class="meta">${esc(v.sku||"")} ${v.barcode?`| ${esc(v.barcode)}`:""} | ${esc(v.currency_code||"")} ${money(v.price)}</div></div>
+    <div><div class="name">${esc(v.name || v.sku || v.id)}</div><div class="meta">${esc(v.sku || "")} ${v.barcode ? `| ${esc(v.barcode)}` : ""} | ${esc(v.currency_code || config.currency_code || "")} ${money(v.price)}</div></div>
     <button class="ghost" data-add="${esc(v.id)}">إضافة</button>
-  </div>`).join("") || '<div class="muted small">لا نتائج. اسحب الكتالوج بعد تسجيل الدخول.</div>';
+  </div>`).join("") || '<div class="muted small">لا نتائج. اسحب الكتالوج من لوحة المدير بعد ربط السحابة.</div>';
   $("catalog").querySelectorAll("[data-add]").forEach((btn) => btn.addEventListener("click", () => {
     const v = items.find((x) => x.id === btn.getAttribute("data-add")); if (v) addToCart(v);
   }));
@@ -58,142 +309,176 @@ function addToCart(v) {
 }
 function renderCart() {
   $("cart").innerHTML = cart.map((l, i) => `<div class="item">
-    <div><div class="name">${esc(l.name)}</div><div class="meta">${esc(l.sku||"")} | ${money(l.unit_price)}</div></div>
+    <div><div class="name">${esc(l.name)}</div><div class="meta">${esc(l.sku || "")} | ${money(l.unit_price)}</div></div>
     <div style="display:flex;gap:6px;align-items:center">
       <input class="qty" type="number" min="1" step="1" value="${l.qty}" data-qty="${i}" />
-      <div class="meta">${money(l.qty*l.unit_price)}</div>
+      <div class="meta">${money(l.qty * l.unit_price)}</div>
       <button class="ghost" data-rm="${i}">حذف</button>
     </div>
   </div>`).join("") || '<div class="muted small">السلة فارغة.</div>';
-  $("cart").querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { cart.splice(Number(b.getAttribute("data-rm")),1); renderCart(); }));
-  $("cart").querySelectorAll("[data-qty]").forEach((inp) => inp.addEventListener("change", () => { const i=Number(inp.getAttribute("data-qty")); cart[i].qty = Math.max(1, Number(inp.value||1)); renderCart(); }));
-  const total = cart.reduce((s,l)=>s + l.qty*l.unit_price - Number(l.discount_amount||0) + Number(l.tax_amount||0), 0);
+  $("cart").querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { cart.splice(Number(b.getAttribute("data-rm")), 1); renderCart(); }));
+  $("cart").querySelectorAll("[data-qty]").forEach((inp) => inp.addEventListener("change", () => { const i = Number(inp.getAttribute("data-qty")); cart[i].qty = Math.max(1, Number(inp.value || 1)); renderCart(); }));
+  const total = cart.reduce((s, l) => s + l.qty * l.unit_price - Number(l.discount_amount || 0) + Number(l.tax_amount || 0), 0);
   $("total").textContent = money(total);
   $("payAmount").value = money(total);
-  $("cur").textContent = $("currency").value || "USD";
 }
-
 async function doSearch() {
   const q = $("search").value.trim();
   const r = await api("/api/catalog/search?q=" + encodeURIComponent(q));
   renderCatalog(r.items || []);
 }
-
-async function saveSettings() {
-  await api("/api/settings", { method:"POST", body:{ warehouse_id:$("warehouseId").value.trim(), branch_id:$("branchId").value.trim(), terminal_id:$("terminalId").value.trim(), currency_code:$("currency").value.trim() || "USD" } });
-  $("cur").textContent = $("currency").value.trim() || "USD";
-  setMsg("settingsMsg", "تم حفظ إعدادات الجهاز محليًا.", true);
-}
-
-async function pullData() {
-  setMsg("settingsMsg", "جارٍ السحب...", null);
-  try {
-    await saveSettings();
-    const body = { warehouse_id: $("warehouseId").value.trim() };
-    const r = await api("/api/sync/run", { method:"POST", body });
-    setMsg("settingsMsg", `تم. الكتالوج: ${JSON.stringify(r.catalog)} | المخزون: ${JSON.stringify(r.stock)} | الدفع: ${JSON.stringify(r.pushed)}`, true);
-    await doSearch(); await refreshSync();
-  } catch (e) { setMsg("settingsMsg", e.message, false); }
-}
-
 async function saveSale() {
-  if (!cart.length) return setMsg("saleMsg","السلة فارغة.", false);
-  const warehouseId = $("warehouseId").value.trim();
-  const branchId = $("branchId").value.trim();
-  if (!warehouseId || !branchId) return setMsg("saleMsg", "أدخل warehouse_id و branch_id أولًا.", false);
-  const total = cart.reduce((s,l)=>s + l.qty*l.unit_price, 0);
+  if (!cart.length) return setMsg("saleMsg", "السلة فارغة.", false);
+  if (!config.branch_id || !config.warehouse_id) return setMsg("saleMsg", "أدخل الفرع والمستودع من إعدادات المدير أولًا.", false);
+  const total = cart.reduce((s, l) => s + l.qty * l.unit_price, 0);
   const payload = {
-    branch_id: branchId,
-    warehouse_id: warehouseId,
-    currency_code: $("currency").value.trim() || "USD",
-    exchange_rate: 1,
-    note: $("note").value.trim() || null,
-    allow_negative: false,
+    branch_id: config.branch_id, warehouse_id: config.warehouse_id,
+    currency_code: config.currency_code || "SYP", exchange_rate: Number(config.exchange_rate || 1),
+    note: $("note").value.trim() || null, allow_negative: false,
     local_invoice_no: `LOCAL-${Date.now()}`,
     lines: cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, discount_amount: l.discount_amount, tax_amount: l.tax_amount })),
-    payments: [{ method_name: $("payMethod").value.trim() || "cash", amount: Number($("payAmount").value || total), currency_code: $("currency").value.trim() || "USD" }],
+    payments: [{ method_name: $("payMethod").value.trim() || "cash", amount: Number($("payAmount").value || total), currency_code: config.currency_code || "SYP" }],
   };
   try {
-    const r = await api("/api/sales", { method:"POST", body: payload });
+    const r = await api("/api/sales", { method: "POST", body: payload });
     lastReceipt = { ...payload, id: r.id, total };
-    setMsg("saleMsg", `تم الحفظ محليًا. رقم محلي: ${r.id.slice(0,8)} — سيُزامن عند الاتصال.`, true);
-    cart = []; $("note").value = ""; renderCart(); await refreshSync();
+    setMsg("saleMsg", `حفظها ${r.actor?.name || currentUser.name} محليًا • رقم: ${r.id.slice(0, 8)}`, true);
+    cart = []; $("note").value = ""; renderCart(); await refreshSync(); await loadAudit();
   } catch (e) { setMsg("saleMsg", e.message, false); }
 }
-
 function printReceipt() {
   if (!lastReceipt) return setMsg("saleMsg", "لا يوجد إيصال محفوظ بعد.", false);
   const w = window.open("", "_blank", "width=420,height=700");
-  const rows = lastReceipt.lines.map((l)=>`<tr><td>${esc(l.variant_id.slice(0,8))}</td><td>${l.qty}</td><td>${money(l.unit_price)}</td><td>${money(l.qty*l.unit_price)}</td></tr>`).join("");
+  if (!w) return setMsg("saleMsg", "تعذر فتح نافذة الطباعة.", false);
+  const rows = lastReceipt.lines.map((l) => `<tr><td>${esc(l.variant_id.slice(0, 8))}</td><td>${l.qty}</td><td>${money(l.unit_price)}</td><td>${money(l.qty * l.unit_price)}</td></tr>`).join("");
   w.document.write(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>إيصال</title>
   <style>body{font-family:Tahoma,Arial,sans-serif;padding:16px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:6px;font-size:12px;text-align:right}</style></head>
   <body><h3>تدبير — إيصال بيع (محلي)</h3><div>رقم: ${esc(lastReceipt.id)}</div><div>${new Date().toLocaleString("en-GB")}</div>
   <table><thead><tr><th>الصنف</th><th>كمية</th><th>سعر</th><th>إجمالي</th></tr></thead><tbody>${rows}</tbody></table>
-  <p><strong>الإجمالي: ${money(lastReceipt.total)} ${esc(lastReceipt.currency_code||"")}</strong></p>
+  <p><strong>الإجمالي: ${money(lastReceipt.total)} ${esc(lastReceipt.currency_code || "")}</strong></p>
   <script>window.print();<\/script></body></html>`);
   w.document.close();
+  api("/api/audit/client-event", { method: "POST", body: { action: "pos.receipt.printed", note: lastReceipt.id } }).catch(() => {});
 }
-
 async function openDrawer() {
-  const nav = navigator;
-  if (!nav.serial?.requestPort) { setMsg("saleMsg", "المتصفح/البيئة لا تدعم Web Serial. وصّل درج النقد عبر الطابعة/جسر محلي.", false); return; }
+  if (!navigator.serial?.requestPort) {
+    await api("/api/audit/client-event", { method: "POST", body: { action: "pos.drawer.failed", note: "Web Serial unsupported" } }).catch(() => {});
+    return setMsg("saleMsg", "البيئة لا تدعم Web Serial. وصّل درج النقد عبر الطابعة/جسر محلي.", false);
+  }
   if (!window.confirm("فتح درج النقد الآن؟")) return;
   try {
-    const b = new Uint8Array([27,112,0,25,250]);
-    const port = await nav.serial.requestPort();
+    const b = new Uint8Array([27, 112, 0, 25, 250]);
+    const port = await navigator.serial.requestPort();
     await port.open({ baudRate: 9600 });
     const writer = port.writable?.getWriter();
     if (writer) { await writer.write(b); writer.releaseLock(); }
     await port.close();
+    await api("/api/audit/client-event", { method: "POST", body: { action: "pos.drawer.opened" } }).catch(() => {});
     setMsg("saleMsg", "تم إرسال أمر فتح درج النقد.", true);
-  } catch (e) { setMsg("saleMsg", "تعذر فتح الدرج: " + e.message, false); }
+  } catch (e) {
+    await api("/api/audit/client-event", { method: "POST", body: { action: "pos.drawer.failed", note: e.message } }).catch(() => {});
+    setMsg("saleMsg", "تعذر فتح الدرج: " + e.message, false);
+  }
 }
-
-async function login() {
-  try {
-    setMsg("authMsg","جارٍ تسجيل الدخول...", null);
-    const r = await api("/api/login", { method:"POST", body:{ email:$("email").value.trim(), password:$("password").value } });
-    $("password").value = "";
-    setMsg("authMsg", `تم الدخول: ${r.email || ""}`, true);
-    await refreshSession();
-  } catch (e) { setMsg("authMsg", e.message, false); }
-}
-async function logout() { await api("/api/logout",{method:"POST"}); await refreshSession(); setMsg("authMsg","تم الخروج.", true); }
-
 async function openShift() {
   try {
-    await saveSettings();
-    const body = { branch_id: $("branchId").value.trim(), terminal_id: $("terminalId").value.trim() || null, opening_cash: Number($("openingCash").value || 0), note: "local open" };
-    if (!body.branch_id || !body.terminal_id) return setMsg("settingsMsg", "أدخل branch_id و terminal_id لفتح وردية.", false);
-    const r = await api("/api/shifts/open", { method:"POST", body });
-    setMsg("settingsMsg", `تم فتح وردية محليًا (${String(r.id).slice(0,8)}). ستُزامن عند الاتصال.`, true);
-    await refreshSync();
-  } catch (e) { setMsg("settingsMsg", e.message, false); }
+    const body = { branch_id: config.branch_id, terminal_id: config.terminal_id || null, opening_cash: Number($("openingCash").value || 0), note: "local open" };
+    if (!body.branch_id || !body.terminal_id) return setMsg("shiftMsg", "أدخل الفرع والطرفية من إعدادات المدير أولًا.", false);
+    await api("/api/shifts/open", { method: "POST", body });
+    setMsg("shiftMsg", "تم فتح وردية محليًا، وستُزامن عند الاتصال.", true);
+    await refreshSync(); await loadAudit();
+  } catch (e) { setMsg("shiftMsg", e.message, false); }
 }
 async function closeShift() {
   try {
-    const body = { closing_cash: Number($("closingCash").value || 0), note: "local close" };
-    const r = await api("/api/shifts/close", { method:"POST", body });
-    setMsg("settingsMsg", `تم إقفال الوردية محليًا (${String(r.shift_id).slice(0,8)}). ستُزامن عند الاتصال.`, true);
-    await refreshSync();
-  } catch (e) { setMsg("settingsMsg", e.message, false); }
+    await api("/api/shifts/close", { method: "POST", body: { closing_cash: Number($("closingCash").value || 0), note: "local close" } });
+    setMsg("shiftMsg", "تم إقفال الوردية محليًا.", true);
+    await refreshSync(); await loadAudit();
+  } catch (e) { setMsg("shiftMsg", e.message, false); }
 }
 
-$("btnLogin").addEventListener("click", login);
-$("btnLogout").addEventListener("click", logout);
-$("btnSearch").addEventListener("click", () => doSearch().catch((e)=>setMsg("saleMsg",e.message,false)));
-$("search").addEventListener("keydown", (e)=>{ if(e.key==="Enter") doSearch().catch((e2)=>setMsg("saleMsg",e2.message,false)); });
-$("btnSaveSettings").addEventListener("click", () => saveSettings().catch((e)=>setMsg("settingsMsg",e.message,false)));
-$("btnPull").addEventListener("click", pullData);
-$("btnSave").addEventListener("click", saveSale);
-$("btnPrint").addEventListener("click", printReceipt);
-$("btnDrawer").addEventListener("click", openDrawer);
-$("btnOpenShift").addEventListener("click", openShift);
-$("btnCloseShift").addEventListener("click", closeShift);
-$("btnSync").addEventListener("click", async ()=>{ setMsg("saleMsg","جارٍ المزامنة...",null); try{ const r=await api("/api/sync/run",{method:"POST", body:{warehouse_id:$("warehouseId").value.trim()}}); setMsg("saleMsg","تمت المزامنة: "+JSON.stringify(r.pushed), true); await refreshSync(); } catch(e){ setMsg("saleMsg","فشل المزامنة: "+e.message,false); await refreshSync(); } });
-window.addEventListener("online", refreshSync); window.addEventListener("offline", refreshSync);
+// ---------------- Wiring ----------------
+$("btnSaveSettings").onclick = async () => {
+  try {
+    await api("/api/settings", { method: "POST", body: {
+      business_type: $("setBusiness").value, currency_code: $("setCurrency").value.trim(), exchange_rate: $("setRate").value,
+      branch_id: $("setBranch").value.trim(), warehouse_id: $("setWarehouse").value.trim(), terminal_id: $("setTerminal").value.trim(),
+      payment_methods: $("setPayments").value.split(",").map((x) => x.trim()).filter(Boolean),
+      tax_enabled: $("setTaxEnabled").checked, tax_name: $("setTaxName").value.trim(), tax_rate: $("setTaxRate").value,
+    } });
+    await loadSettings(); await loadAudit();
+    setMsg("settingsMsg", "تم حفظ التهيئة محليًا ✅", true);
+  } catch (e) { setMsg("settingsMsg", e.message, false); }
+};
+$("btnAddUser").onclick = async () => {
+  try {
+    await api("/api/users", { method: "POST", body: {
+      username: $("newUser").value.trim(), display_name: $("newUserName").value.trim(),
+      password: $("newUserPass").value, role: $("newUserRole").value,
+    } });
+    $("newUser").value = ""; $("newUserName").value = ""; $("newUserPass").value = "";
+    await loadUsers(); await loadAudit();
+    setMsg("usersMsg", "تم إنشاء الحساب ✅", true);
+  } catch (e) { setMsg("usersMsg", e.message, false); }
+};
+$("btnCloudLogin").onclick = async () => {
+  try {
+    const r = await api("/api/cloud/login", { method: "POST", body: { email: $("cloudEmail").value.trim(), password: $("cloudPassword").value } });
+    $("cloudPassword").value = "";
+    setMsg("cloudMsg", `تم ربط السحابة: ${r.email}`, true);
+    await refreshSync(); await loadAudit();
+  } catch (e) { setMsg("cloudMsg", e.message, false); }
+};
+$("btnCloudLogout").onclick = async () => {
+  try { await api("/api/cloud/logout", { method: "POST" }); setMsg("cloudMsg", "تم فصل السحابة.", true); await refreshSync(); await loadAudit(); }
+  catch (e) { setMsg("cloudMsg", e.message, false); }
+};
+$("btnSync").onclick = async () => {
+  setMsg("cloudMsg", "جارٍ المزامنة...", null);
+  try {
+    const r = await api("/api/sync/run", { method: "POST", body: { warehouse_id: config.warehouse_id || "" } });
+    setMsg("cloudMsg", `تمت المزامنة: ${JSON.stringify(r.pushed)}`, true);
+    await refreshSync(); await loadAudit();
+  } catch (e) { setMsg("cloudMsg", "فشل المزامنة: " + e.message, false); }
+};
+$("btnSyncLogs").onclick = async () => {
+  try { const r = await api("/api/sync/push-logs", { method: "POST" }); setMsg("cloudMsg", `سجل العمليات: ${JSON.stringify(r)}`, true); }
+  catch (e) { setMsg("cloudMsg", e.message, false); }
+};
+$("btnLogFilter").onclick = () => loadAudit();
+$("btnManager").onclick = () => {
+  const panel = $("managerPanel");
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) { loadAudit(); loadUsers(); }
+};
+document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+  t.classList.add("active");
+  document.querySelectorAll(".tab-body").forEach((b) => { b.hidden = b.id !== "tab-" + t.getAttribute("data-tab"); });
+  if (t.getAttribute("data-tab") === "log") loadAudit();
+  if (t.getAttribute("data-tab") === "users") loadUsers();
+});
+$("btnLogout").onclick = async () => {
+  try { await api("/api/auth/logout", { method: "POST" }); } catch {}
+  localStorage.removeItem(TOKEN_KEY);
+  currentUser = null; cart = [];
+  const me = await api("/api/auth/me").catch(() => ({ setup: { state: "ready" } }));
+  renderAuth(me.setup);
+};
+$("btnSearch").onclick = () => doSearch().catch((e) => setMsg("saleMsg", e.message, false));
+$("search").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch().catch((er) => setMsg("saleMsg", er.message, false)); });
+$("btnSave").onclick = saveSale;
+$("btnPrint").onclick = printReceipt;
+$("btnDrawer").onclick = openDrawer;
+$("btnOpenShift").onclick = openShift;
+$("btnCloseShift").onclick = closeShift;
+window.addEventListener("online", refreshSync);
+window.addEventListener("offline", refreshSync);
 
-(async function init(){
-  await refreshSession(); await refreshSettings(); await refreshSync();
-  try { await doSearch(); } catch {}
+(async function init() {
+  try {
+    const me = await api("/api/auth/me");
+    if (me.user) await enterApp();
+    else renderAuth(me.setup);
+  } catch (e) { renderAuth({ state: "ready" }, e.message, false); }
 })();

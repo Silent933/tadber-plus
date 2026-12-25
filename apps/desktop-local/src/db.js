@@ -1,4 +1,4 @@
-﻿import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -18,6 +18,35 @@ function migrate(db) {
       access_token text, refresh_token text, expires_at integer, user_id text, email text, tenant_id text
     );
     insert or ignore into session(id) values(1);
+
+    create table if not exists activation(
+      id integer primary key check(id=1),
+      tenant_id text, kid text, key_fingerprint text, key_payload_json text, activated_at text
+    );
+    create table if not exists revoked_activation_keys(
+      id text primary key, kid text, key_fingerprint text, reason text, created_at text not null
+    );
+
+    create table if not exists local_users(
+      id text primary key, tenant_id text, username text not null unique, display_name text not null,
+      role text not null check(role in ('manager','cashier')), password_hash text not null,
+      is_active integer not null default 1, created_at text not null, created_by text,
+      updated_at text, synced_at text
+    );
+
+    create table if not exists local_sessions(
+      token text primary key, user_id text not null, created_at text not null, expires_at text not null,
+      last_seen_at text
+    );
+
+    create table if not exists activity_logs(
+      id text primary key, tenant_id text, actor_user_id text, actor_name text not null,
+      actor_role text not null, action text not null, entity_type text, entity_id text,
+      before_json text, after_json text, details_json text, created_at text not null, synced_at text
+    );
+    create index if not exists idx_activity_logs_created on activity_logs(created_at desc);
+    create index if not exists idx_activity_logs_actor on activity_logs(actor_name);
+    create index if not exists idx_activity_logs_synced on activity_logs(synced_at);
 
     create table if not exists local_variants(
       id text primary key, tenant_id text, product_id text, name text, sku text, barcode text,
@@ -46,9 +75,7 @@ function migrate(db) {
     );
     create index if not exists idx_outbox_status on sync_outbox(status, created_at);
 
-    create table if not exists sync_state(
-      key text primary key, value text not null
-    );
+    create table if not exists sync_state(key text primary key, value text not null);
 
     create table if not exists conflicts(
       id text primary key, kind text not null, ref_id text, message text not null, details_json text,
@@ -60,11 +87,27 @@ function migrate(db) {
       closing_cash numeric, status text not null, note text, opened_at text, closed_at text, synced_at text, error text, server_shift_id text
     );
   `);
-  // lightweight migration for existing DBs
+  // lightweight migrations for existing DBs
   for (const sql of [
     "alter table conflicts add column resolution_note text",
     "alter table local_shifts add column server_shift_id text",
+    "alter table local_users add column synced_at text",
+    "alter table activity_logs add column synced_at text",
   ]) { try { db.exec(sql); } catch {} }
+  // stable schema version marker
+  q.setMeta(db, "schema_version", "2");
+}
+
+export function transaction(db, fn) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (e) {
+    try { db.exec("ROLLBACK"); } catch {}
+    throw e;
+  }
 }
 
 export const q = {

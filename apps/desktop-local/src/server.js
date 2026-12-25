@@ -1,14 +1,20 @@
-﻿import http from "node:http";
+import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getConfig, assertCloudConfig } from "./config.js";
-import { openDb, q } from "./db.js";
+import { openDb, q, transaction } from "./db.js";
 import { signInWithPassword, CloudError, cloudFetch } from "./cloud.js";
+import { activateLocal, activationSummary, revokeLocalKey } from "./activation.js";
 import {
-  getSession, saveSession, clearSession, requireSession, searchCatalog, lookupBarcode, localStock,
+  setupState, bootstrapManager, createLocalUser, updateLocalUser, listUsers,
+  localLogin, localLogout, requireActor, requireManager, actorFromToken,
+} from "./accounts.js";
+import { logActivity, listActivity, pushActivityToCloud } from "./audit.js";
+import {
+  getSession, saveSession, clearSession, activeTenantId, searchCatalog, lookupBarcode, localStock,
   createLocalSale, createLocalReturn, openLocalShift, closeLocalShift,
-  syncStatus, pullCatalog, pullStock, pushOutbox, listOutbox, listConflicts, resolveConflict
+  syncStatus, pullCatalog, pullStock, pushOutbox, listOutbox, listConflicts, resolveConflict,
 } from "./sync.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +25,12 @@ const posDir = path.resolve(__dirname, "../../desktop-pos/public");
 
 function json(res, status, body) {
   const data = JSON.stringify(body);
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "http://127.0.0.1" });
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": "http://127.0.0.1",
+    "X-Content-Type-Options": "nosniff",
+  });
   res.end(data);
 }
 async function readBody(req) {
@@ -27,6 +38,15 @@ async function readBody(req) {
   const raw = Buffer.concat(chunks).toString("utf8"); if (!raw) return {};
   try { return JSON.parse(raw); } catch { throw new CloudError("Invalid JSON body", 400); }
 }
+function sessionToken(req) {
+  const h = req.headers["x-tadber-session"];
+  if (typeof h === "string" && h.trim()) return h.trim();
+  const cookie = String(req.headers.cookie || "");
+  const m = cookie.match(/(?:^|;\s*)tadber_session=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+function actor(req) { return requireActor(db, sessionToken(req)); }
+function manager(req) { return requireManager(db, sessionToken(req)); }
 
 function serveStatic(req, res) {
   const url = new URL(req.url, "http://127.0.0.1");
@@ -40,16 +60,226 @@ function serveStatic(req, res) {
   fs.createReadStream(file).pipe(res);
 }
 
+function getConfigView() {
+  let config = {};
+  try { config = JSON.parse(q.getMeta(db, "business_config") || "{}"); } catch {}
+  return {
+    business_type: config.business_type || "general",
+    country: config.country || "SY",
+    language: config.language || "ar",
+    label: config.label || "",
+    ...Object.fromEntries(["warehouse_id", "branch_id", "terminal_id", "currency_code", "exchange_rate", "tax_name", "tax_rate", "tax_enabled", "payment_methods"]
+      .map((k) => [k, q.getMeta(db, k)])),
+    currency_code: q.getMeta(db, "currency_code") || config.currency_code || "SYP",
+    tax_enabled: q.getMeta(db, "tax_enabled") === "1",
+    payment_methods: (() => { try { return JSON.parse(q.getMeta(db, "payment_methods") || "[]"); } catch { return []; } })(),
+  };
+}
+
+function applySetupConfig(config, actorUser) {
+  const allowedBusiness = ["cosmetics", "grocery", "clothing", "pharmacy", "restaurant", "general"];
+  const businessType = String(config.business_type || "general");
+  if (!allowedBusiness.includes(businessType)) throw new CloudError("نوع النشاط غير معروف", 400);
+  const currencyCode = String(config.currency_code || "SYP").trim().toUpperCase() || "SYP";
+  const country = String(config.country || "SY").trim().toUpperCase() || "SY";
+  const language = ["ar", "en"].includes(config.language) ? config.language : "ar";
+  const taxEnabled = !!config.tax_enabled;
+  const taxRate = Number(config.tax_rate || 0);
+  if (taxRate < 0 || taxRate > 100) throw new CloudError("نسبة الضريبة يجب أن تكون بين 0 و 100", 400);
+  const paymentMethods = Array.isArray(config.payment_methods)
+    ? config.payment_methods.map((x) => String(x).trim()).filter(Boolean).slice(0, 30)
+    : ["cash", "sham_cash", "card", "credit"];
+  const methodsJson = JSON.stringify(paymentMethods);
+  const before = getConfigView();
+  transaction(db, () => {
+    q.setMeta(db, "business_config", JSON.stringify({ business_type: businessType, country, language, label: config.label || "" }));
+    for (const [k, v] of Object.entries({
+      country, language, currency_code: currencyCode,
+      exchange_rate: String(Number(config.exchange_rate || 1)),
+      tax_name: String(config.tax_name || "VAT"),
+      tax_rate: String(taxRate),
+      tax_enabled: taxEnabled ? "1" : "0",
+      payment_methods: methodsJson,
+      warehouse_id: String(config.warehouse_id || ""),
+      branch_id: String(config.branch_id || ""),
+      terminal_id: String(config.terminal_id || ""),
+      config_done: "1",
+    })) q.setMeta(db, k, v);
+    // local users tenant id from activation
+    const act = activationSummary(db);
+    if (act?.tid) {
+      db.prepare("update local_users set tenant_id=? where tenant_id is null").run(act.tid);
+      db.prepare("update activity_logs set tenant_id=? where tenant_id is null").run(act.tid);
+    }
+  });
+  logActivity(db, actorUser, "setup.configured", "settings", null, {
+    before, after: getConfigView(),
+  });
+  return getConfigView();
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, "http://127.0.0.1");
   const m = req.method || "GET";
+  const p = url.pathname;
   try {
-    if (m === "GET" && url.pathname === "/api/health") return json(res, 200, { ok: true, dbPath, cloudConfigured: !!(cfg.supabaseUrl && cfg.supabaseAnonKey) });
-    if (m === "GET" && url.pathname === "/api/session") {
-      const s = getSession(db);
-      return json(res, 200, { signedIn: !!s?.access_token, email: s?.email ?? null, tenant_id: s?.tenant_id ?? null, user_id: s?.user_id ?? null, expires_at: s?.expires_at ?? null });
+    // ---- health / setup ----
+    if (m === "GET" && p === "/api/health") {
+      return json(res, 200, { ok: true, dbPath, cloudConfigured: !!(cfg.supabaseUrl && cfg.supabaseAnonKey), setup: setupState(db).state, activated: !!activationSummary(db) });
     }
-    if (m === "POST" && url.pathname === "/api/login") {
+    if (m === "GET" && p === "/api/setup/state") return json(res, 200, setupState(db));
+
+    if (m === "POST" && p === "/api/setup/manager") {
+      const body = await readBody(req);
+      const user = bootstrapManager(db, { username: body.username || body.email, display_name: body.display_name || body.name, password: body.password });
+      logActivity(db, { id: user.id, name: user.display_name, role: "manager", tenant_id: null }, "setup.manager.created", "local_users", user.id, { after: user });
+      const login = localLogin(db, user.username, body.password);
+      return json(res, 200, { ok: true, user: login.user, token: login.token, setup: setupState(db) });
+    }
+    if (m === "POST" && p === "/api/setup/activate") {
+      const a = actor(req);
+      if (a.role !== "manager") throw new CloudError("التنشيط للمدير فقط", 403);
+      const body = await readBody(req);
+      const result = activateLocal(db, body.key);
+      if (!result.ok) {
+        logActivity(db, a, "setup.activation.failed", "activation", null, { error: result.error });
+        return json(res, 400, result);
+      }
+      db.prepare("update local_users set tenant_id=? where tenant_id is null").run(result.payload.tid);
+      db.prepare("update activity_logs set tenant_id=? where tenant_id is null").run(result.payload.tid);
+      logActivity(db, a, "setup.activated", "activation", null, { tid: result.payload.tid, kid: result.payload.kid, plan: result.payload.plan, max_users: result.payload.max_users, exp: result.payload.exp });
+      return json(res, 200, { ok: true, activation: result.payload, setup: setupState(db) });
+    }
+    if (m === "POST" && p === "/api/setup/config") {
+      const a = manager(req);
+      const body = await readBody(req);
+      const config = applySetupConfig(body, a);
+      return json(res, 200, { ok: true, config, setup: setupState(db) });
+    }
+    if (m === "POST" && p === "/api/setup/extra-users") {
+      const a = manager(req);
+      const body = await readBody(req);
+      if (body.skip) {
+        q.setMeta(db, "onboarding_users_done", "1");
+        logActivity(db, a, "setup.extra_users.skipped", "settings", null, {});
+      } else {
+        const users = Array.isArray(body.users) ? body.users : [body];
+        const created = [];
+        for (const u of users) {
+          if (!u.username && !u.email) continue;
+          const createdUser = createLocalUser(db, { ...u, username: u.username || u.email, created_by: a.id }, activeTenantId(db));
+          logActivity(db, a, "user.created", "local_users", createdUser.id, { after: createdUser, during_setup: true });
+          created.push(createdUser);
+        }
+        q.setMeta(db, "onboarding_users_done", "1");
+      }
+      return json(res, 200, { ok: true, setup: setupState(db) });
+    }
+
+    // ---- local accounts ----
+    if (m === "POST" && (p === "/api/auth/login" || p === "/api/login")) {
+      const body = await readBody(req);
+      try {
+        const login = localLogin(db, body.username || body.email, body.password);
+        logActivity(db, login.user, "auth.login", "local_users", login.user.id, { username: login.user.username });
+        return json(res, 200, { ok: true, ...login, setup: setupState(db) });
+      } catch (e) {
+        try { logActivity(db, null, "auth.login.failed", "local_users", null, { username: String(body.username || body.email || "").trim().toLowerCase() }); } catch {}
+        throw e;
+      }
+    }
+    if (m === "POST" && (p === "/api/auth/logout" || p === "/api/logout")) {
+      const token = sessionToken(req);
+      const a = actorFromToken(db, token);
+      if (a) logActivity(db, a, "auth.logout", "local_users", a.id, {});
+      localLogout(db, token);
+      return json(res, 200, { ok: true });
+    }
+    if (m === "GET" && p === "/api/auth/me") {
+      const a = actorFromToken(db, sessionToken(req));
+      const s = getSession(db);
+      return json(res, 200, {
+        user: a, setup: setupState(db),
+        cloud: s ? { signedIn: true, email: s.email, user_id: s.user_id, expires_at: s.expires_at } : { signedIn: false },
+      });
+    }
+
+    // ---- manager-only users / audit / settings / activation admin ----
+    if (m === "GET" && p === "/api/users") {
+      manager(req);
+      return json(res, 200, { items: listUsers(db), activation: activationSummary(db) });
+    }
+    if (m === "POST" && p === "/api/users") {
+      const a = manager(req);
+      const body = await readBody(req);
+      const created = createLocalUser(db, { ...body, username: body.username || body.email, created_by: a.id }, activeTenantId(db));
+      logActivity(db, a, "user.created", "local_users", created.id, { after: created });
+      return json(res, 200, { ok: true, user: created });
+    }
+    if (m === "PATCH" && p.startsWith("/api/users/")) {
+      const a = manager(req);
+      const id = decodeURIComponent(p.slice("/api/users/".length));
+      const body = await readBody(req);
+      const changed = updateLocalUser(db, id, body, a);
+      logActivity(db, a, "user.updated", "local_users", id, { before: changed.before, after: changed.after });
+      return json(res, 200, { ok: true, ...changed });
+    }
+    if (m === "POST" && p === "/api/activation/revoke") {
+      const a = manager(req);
+      const body = await readBody(req);
+      if (!body.kid && !body.key_fingerprint) throw new CloudError("kid أو key_fingerprint مطلوب", 400);
+      revokeLocalKey(db, body);
+      logActivity(db, a, "activation.revoked", "activation", null, { kid: body.kid || null, key_fingerprint: body.key_fingerprint || null, reason: body.reason || null });
+      return json(res, 200, { ok: true });
+    }
+    if (m === "GET" && p === "/api/audit") {
+      manager(req);
+      const sp = url.searchParams;
+      return json(res, 200, { items: listActivity(db, { actor: sp.get("actor"), action: sp.get("action"), from: sp.get("from"), to: sp.get("to"), limit: sp.get("limit") }) });
+    }
+    if (m === "GET" && p === "/api/audit/export") {
+      manager(req);
+      const items = listActivity(db, { actor: url.searchParams.get("actor"), action: url.searchParams.get("action"), limit: 1000 });
+      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = ["التوقيت,المستخدم,الدور,العملية,الكيان,المعرّف,التفاصيل"];
+      for (const r of items) lines.push([r.created_at, r.actor_name, r.actor_role, r.action, r.entity_type, r.entity_id, r.details_json || ""].map(esc).join(","));
+      res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="tadber-activity-log.csv"', "Cache-Control": "no-store" });
+      return res.end("\ufeff" + lines.join("\r\n"));
+    }
+    if (m === "POST" && p === "/api/audit/client-event") {
+      const a = actor(req);
+      const body = await readBody(req);
+      const action = String(body.action || "");
+      if (!["pos.receipt.printed", "pos.drawer.opened", "pos.drawer.failed"].includes(action)) throw new CloudError("حدث غير مسموح", 400);
+      logActivity(db, a, action, "pos_device", null, { note: body.note || null });
+      return json(res, 200, { ok: true });
+    }
+
+    // ---- settings (read: any signed-in user, write: manager) ----
+    if (m === "GET" && p === "/api/settings") {
+      actor(req);
+      return json(res, 200, { config: getConfigView(), activation: activationSummary(db) });
+    }
+    if (m === "POST" && p === "/api/settings") {
+      const a = manager(req);
+      const body = await readBody(req);
+      const before = getConfigView();
+      for (const k of ["warehouse_id", "branch_id", "terminal_id", "currency_code", "exchange_rate", "tax_name", "tax_rate", "tax_enabled"]) {
+        if (body[k] !== undefined) q.setMeta(db, k, String(body[k] ?? ""));
+      }
+      if (Array.isArray(body.payment_methods)) q.setMeta(db, "payment_methods", JSON.stringify(body.payment_methods.map(String).filter(Boolean)));
+      logActivity(db, a, "settings.updated", "settings", null, { before, after: getConfigView() });
+      return json(res, 200, { ok: true, config: getConfigView() });
+    }
+
+    // ---- cloud connection (manager only) ----
+    if (m === "GET" && p === "/api/cloud/session") {
+      manager(req);
+      const s = getSession(db);
+      return json(res, 200, { signedIn: !!s?.access_token, email: s?.email ?? null, user_id: s?.user_id ?? null, expires_at: s?.expires_at ?? null });
+    }
+    if (m === "POST" && p === "/api/cloud/login") {
+      const a = manager(req);
       assertCloudConfig(cfg);
       const body = await readBody(req);
       const session = await signInWithPassword(cfg, String(body.email || "").trim(), String(body.password || ""));
@@ -57,70 +287,116 @@ async function handle(req, res) {
       try {
         const prof = await cloudFetch(cfg, session, `/rest/v1/users?select=id,tenant_id&auth_user_id=eq.${encodeURIComponent(session.user_id)}&limit=1`);
         if (Array.isArray(prof) && prof[0]) { tenantId = prof[0].tenant_id || null; profileId = prof[0].id || profileId; }
-      } catch { /* ignore */ }
-      session.tenant_id = tenantId; session.user_id = profileId;
+      } catch {}
+      const activatedTenant = activeTenantId(db);
+      if (activatedTenant && tenantId && tenantId !== activatedTenant) {
+        throw new CloudError("حساب السحابة يخص مستأجرًا مختلفًا عن مفتاح التنشيط", 403);
+      }
+      session.tenant_id = tenantId || activatedTenant;
+      session.user_id = profileId;
       saveSession(db, session);
-      return json(res, 200, { ok: true, email: session.email, tenant_id: tenantId });
+      logActivity(db, a, "cloud.session.connected", "session", null, { email: session.email });
+      return json(res, 200, { ok: true, email: session.email, tenant_id: session.tenant_id });
     }
-    if (m === "POST" && url.pathname === "/api/logout") { clearSession(db); return json(res, 200, { ok: true }); }
-
-    if (m === "GET" && url.pathname === "/api/catalog/search") return json(res, 200, { items: searchCatalog(db, url.searchParams.get("q") || "", 50) });
-    if (m === "GET" && url.pathname === "/api/catalog/barcode") return json(res, 200, { item: lookupBarcode(db, url.searchParams.get("code") || "") });
-    if (m === "GET" && url.pathname === "/api/stock") {
-      const s = getSession(db); const warehouseId = url.searchParams.get("warehouse_id") || ""; const variantId = url.searchParams.get("variant_id") || "";
-      return json(res, 200, { on_hand_qty: (s?.tenant_id && warehouseId && variantId) ? localStock(db, s.tenant_id, warehouseId, variantId) : null });
-    }
-
-    if (m === "POST" && url.pathname === "/api/sales") {
-      const body = await readBody(req); const s = getSession(db);
-      if (s?.tenant_id && !body.tenant_id) body.tenant_id = s.tenant_id;
-      body.shift_id = body.shift_id || q.getMeta(db, "active_shift_id") || null;
-      return json(res, 200, { ok: true, ...createLocalSale(db, body), sync: syncStatus(db) });
-    }
-    if (m === "POST" && url.pathname === "/api/returns") {
-      const body = await readBody(req); const s = getSession(db);
-      if (s?.tenant_id && !body.tenant_id) body.tenant_id = s.tenant_id;
-      body.shift_id = body.shift_id || q.getMeta(db, "active_shift_id") || null;
-      return json(res, 200, { ok: true, ...createLocalReturn(db, body), sync: syncStatus(db) });
-    }
-    if (m === "POST" && url.pathname === "/api/shifts/open") {
-      const body = await readBody(req); const s = getSession(db); if (s?.tenant_id && !body.tenant_id) body.tenant_id = s.tenant_id;
-      return json(res, 200, { ok: true, ...openLocalShift(db, body), sync: syncStatus(db) });
-    }
-    if (m === "POST" && url.pathname === "/api/shifts/close") {
-      const body = await readBody(req); const s = getSession(db); if (s?.tenant_id && !body.tenant_id) body.tenant_id = s.tenant_id;
-      return json(res, 200, { ok: true, ...closeLocalShift(db, body), sync: syncStatus(db) });
-    }
-
-    if (m === "GET" && url.pathname === "/api/sync/status") return json(res, 200, syncStatus(db));
-    if (m === "GET" && url.pathname === "/api/sync/outbox") return json(res, 200, { items: listOutbox(db) });
-    if (m === "GET" && url.pathname === "/api/conflicts") return json(res, 200, { items: listConflicts(db) });
-    if (m === "POST" && url.pathname === "/api/conflicts/resolve") {
-      const body = await readBody(req); return json(res, 200, resolveConflict(db, String(body.id || ""), body.note || null));
-    }
-
-    if (m === "POST" && url.pathname === "/api/sync/pull-catalog") { assertCloudConfig(cfg); requireSession(db); return json(res, 200, { ok: true, ...(await pullCatalog(cfg, db)) }); }
-    if (m === "POST" && url.pathname === "/api/sync/pull-stock") { assertCloudConfig(cfg); requireSession(db); const body = await readBody(req); return json(res, 200, { ok: true, ...(await pullStock(cfg, db, String(body.warehouse_id || ""))) }); }
-    if (m === "POST" && url.pathname === "/api/sync/push") { assertCloudConfig(cfg); requireSession(db); return json(res, 200, { ok: true, ...(await pushOutbox(cfg, db)), sync: syncStatus(db) }); }
-    if (m === "POST" && url.pathname === "/api/sync/run") {
-      assertCloudConfig(cfg); requireSession(db); const body = await readBody(req);
-      let catalog = null, stock = null;
-      try { catalog = await pullCatalog(cfg, db); } catch (e) { catalog = { error: e.message }; }
-      if (body.warehouse_id) { try { stock = await pullStock(cfg, db, String(body.warehouse_id)); } catch (e) { stock = { error: e.message }; } }
-      const pushed = await pushOutbox(cfg, db).catch((e) => ({ error: e.message }));
-      return json(res, 200, { ok: true, catalog, stock, pushed, sync: syncStatus(db) });
-    }
-
-    if (m === "GET" && url.pathname === "/api/settings") {
-      return json(res, 200, { warehouse_id: q.getMeta(db, "warehouse_id"), branch_id: q.getMeta(db, "branch_id"), terminal_id: q.getMeta(db, "terminal_id"), currency_code: q.getMeta(db, "currency_code") || "USD" });
-    }
-    if (m === "POST" && url.pathname === "/api/settings") {
-      const body = await readBody(req);
-      for (const k of ["warehouse_id", "branch_id", "terminal_id", "currency_code"]) if (body[k] !== undefined) q.setMeta(db, k, String(body[k] || ""));
+    if (m === "POST" && p === "/api/cloud/logout") {
+      const a = manager(req);
+      clearSession(db);
+      logActivity(db, a, "cloud.session.disconnected", "session", null, {});
       return json(res, 200, { ok: true });
     }
 
-    if (url.pathname.startsWith("/api/")) return json(res, 404, { error: "Not found" });
+    // ---- catalog / stock (any signed-in user) ----
+    if (m === "GET" && p === "/api/catalog/search") {
+      actor(req);
+      return json(res, 200, { items: searchCatalog(db, url.searchParams.get("q") || "", 50) });
+    }
+    if (m === "GET" && p === "/api/catalog/barcode") {
+      actor(req);
+      return json(res, 200, { item: lookupBarcode(db, url.searchParams.get("code") || "") });
+    }
+    if (m === "GET" && p === "/api/stock") {
+      actor(req);
+      const warehouseId = url.searchParams.get("warehouse_id") || "";
+      const variantId = url.searchParams.get("variant_id") || "";
+      const tid = activeTenantId(db);
+      return json(res, 200, { on_hand_qty: (tid && warehouseId && variantId) ? localStock(db, tid, warehouseId, variantId) : null });
+    }
+
+    // ---- POS operations (any signed-in user; actor recorded in LOG) ----
+    if (m === "POST" && p === "/api/sales") {
+      const a = actor(req);
+      const body = await readBody(req);
+      const tenantId = activeTenantId(db);
+      if (tenantId && !body.tenant_id) body.tenant_id = tenantId;
+      body.shift_id = body.shift_id || q.getMeta(db, "active_shift_id") || null;
+      return json(res, 200, { ok: true, ...createLocalSale(db, body, a), actor: { name: a.name, role: a.role }, sync: syncStatus(db) });
+    }
+    if (m === "POST" && p === "/api/returns") {
+      const a = actor(req);
+      const body = await readBody(req);
+      const tenantId = activeTenantId(db);
+      if (tenantId && !body.tenant_id) body.tenant_id = tenantId;
+      body.shift_id = body.shift_id || q.getMeta(db, "active_shift_id") || null;
+      return json(res, 200, { ok: true, ...createLocalReturn(db, body, a), actor: { name: a.name, role: a.role }, sync: syncStatus(db) });
+    }
+    if (m === "POST" && p === "/api/shifts/open") {
+      const a = actor(req);
+      const body = await readBody(req);
+      const tenantId = activeTenantId(db);
+      if (tenantId && !body.tenant_id) body.tenant_id = tenantId;
+      return json(res, 200, { ok: true, ...openLocalShift(db, body, a), sync: syncStatus(db) });
+    }
+    if (m === "POST" && p === "/api/shifts/close") {
+      const a = actor(req);
+      const body = await readBody(req);
+      return json(res, 200, { ok: true, ...closeLocalShift(db, body, a), sync: syncStatus(db) });
+    }
+
+    // ---- sync / conflicts (manager only) ----
+    if (m === "GET" && p === "/api/sync/status") { manager(req); return json(res, 200, syncStatus(db)); }
+    if (m === "GET" && p === "/api/sync/outbox") { manager(req); return json(res, 200, { items: listOutbox(db) }); }
+    if (m === "GET" && p === "/api/conflicts") { manager(req); return json(res, 200, { items: listConflicts(db) }); }
+    if (m === "POST" && p === "/api/conflicts/resolve") {
+      const a = manager(req);
+      const body = await readBody(req);
+      return json(res, 200, resolveConflict(db, String(body.id || ""), body.note || null, a));
+    }
+    if (m === "POST" && p === "/api/sync/pull-catalog") {
+      const a = manager(req); assertCloudConfig(cfg);
+      const r = await pullCatalog(cfg, db);
+      logActivity(db, a, "sync.catalog.pulled", "sync", null, r);
+      return json(res, 200, { ok: true, ...r });
+    }
+    if (m === "POST" && p === "/api/sync/pull-stock") {
+      const a = manager(req); assertCloudConfig(cfg);
+      const body = await readBody(req);
+      const r = await pullStock(cfg, db, String(body.warehouse_id || ""));
+      logActivity(db, a, "sync.stock.pulled", "sync", null, r);
+      return json(res, 200, { ok: true, ...r });
+    }
+    if (m === "POST" && p === "/api/sync/push") {
+      const a = manager(req); assertCloudConfig(cfg);
+      const r = await pushOutbox(cfg, db);
+      logActivity(db, a, "sync.outbox.pushed", "sync", null, { pushed: r.pushed });
+      return json(res, 200, { ok: true, ...r, sync: syncStatus(db) });
+    }
+    if (m === "POST" && p === "/api/sync/run") {
+      const a = manager(req); assertCloudConfig(cfg);
+      const body = await readBody(req);
+      let catalog = null, stock = null, pushed = null;
+      try { catalog = await pullCatalog(cfg, db); } catch (e) { catalog = { error: e.message }; }
+      if (body.warehouse_id) { try { stock = await pullStock(cfg, db, String(body.warehouse_id)); } catch (e) { stock = { error: e.message }; } }
+      try { pushed = await pushOutbox(cfg, db); } catch (e) { pushed = { error: e.message }; }
+      logActivity(db, a, "sync.run", "sync", null, { catalog, stock, pushed: pushed?.pushed ?? null });
+      return json(res, 200, { ok: true, catalog, stock, pushed, sync: syncStatus(db) });
+    }
+    if (m === "POST" && p === "/api/sync/push-logs") {
+      const a = manager(req); assertCloudConfig(cfg);
+      const r = await pushActivityToCloud(cfg, db, { deviceId: cfg.deviceId });
+      return json(res, 200, { ok: true, ...r });
+    }
+
+    if (p.startsWith("/api/")) return json(res, 404, { error: "Not found" });
     return serveStatic(req, res);
   } catch (e) {
     const status = e instanceof CloudError ? (e.status || 500) : 500;
