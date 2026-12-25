@@ -1,5 +1,6 @@
 :root{--bg:#f5f7f4;--card:#fff;--line:#e2e6df;--ink:#1c211d;--muted:#667066;--green:#1f6f43;--danger:#b42318;--amber:#b54708}
 *{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+[hidden]{display:none !important}
 .top{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px 20px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .brand{font-size:18px;font-weight:700}.muted{color:var(--muted)}.small{font-size:12px}
 .top-actions{display:flex;gap:8px;flex-wrap:wrap}

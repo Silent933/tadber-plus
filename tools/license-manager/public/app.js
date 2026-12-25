@@ -110,7 +110,7 @@ function openModal(title, html) {
   $("modalBody").innerHTML = html;
   $("modal").hidden = false;
 }
-function closeModal() { $("modal").hidden = true; }
+function closeModal() { const m = $("modal"); m.hidden = true; m.style.display = "none"; }
 
 function openCommandModal(lic, cmd) {
   const isUpdate = cmd === "update";
