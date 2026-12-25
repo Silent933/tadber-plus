@@ -26,6 +26,10 @@ function migrate(db) {
     create table if not exists revoked_activation_keys(
       id text primary key, kid text, key_fingerprint text, reason text, created_at text not null
     );
+    create table if not exists applied_license_commands(
+      id text primary key, command_fingerprint text unique, kid text, cmd text, reason text,
+      payload_json text, applied_at text not null
+    );
 
     create table if not exists local_users(
       id text primary key, tenant_id text, username text not null unique, display_name text not null,

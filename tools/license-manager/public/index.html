@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>تَدبير — التحكم بالمفاتيح</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="brand">تَدبير — لوحة التحكم بالمفاتيح</div>
+      <div class="muted small">محلية على جهاز المالك فقط • لا تتصل بالإنترنت • المفتاح الخاص لا يخرج من جهازك</div>
+    </div>
+    <div class="top-actions">
+      <span id="keyBadge" class="badge"></span>
+      <span id="fpBadge" class="badge muted-badge"></span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="initBox" class="card warn" hidden>
+      <h2>تهيئة أول مرة</h2>
+      <p>المفتاح الخاص غير موجود بعد. سيُنشأ خارج المشروع في <code id="initPath"></code>، ويُكتب المفتاح العام داخل التطبيق.</p>
+      <button id="btnInit" class="primary">إنشاء زوج المفاتيح الآن</button>
+    </div>
+
+    <div id="main" hidden>
+      <section class="card">
+        <h2>إصدار مفتاح تنشيط جديد</h2>
+        <div class="row">
+          <label>اسم المحل / العميل<input id="fName" placeholder="مثال: محل الوفا" /></label>
+          <label>معرّف المستأجر (UUID)<div class="inline-input"><input id="fTenant" dir="ltr" placeholder="يُولّد تلقائيًا" /><button id="btnGenUuid" class="ghost tiny" type="button">توليد</button></div></label>
+          <label>الباقة<input id="fPlan" value="standard" /></label>
+        </div>
+        <div class="row">
+          <label>أقصى عدد حسابات<input id="fUsers" type="number" min="1" max="10000" value="10" /></label>
+          <label>أقصى عدد أجهزة<input id="fDevices" type="number" min="1" max="1000" value="2" /></label>
+          <label>تاريخ الانتهاء (اختياري)<input id="fExpires" type="date" /></label>
+        </div>
+        <div class="row">
+          <span class="muted small">الميزات المفعّلة:</span>
+          <label class="inline"><input type="checkbox" class="fFeature" value="cloud_sync" checked /> مزامنة سحابية</label>
+          <label class="inline"><input type="checkbox" class="fFeature" value="reports" checked /> تقارير</label>
+          <label class="inline"><input type="checkbox" class="fFeature" value="hr" /> موظفين/HR</label>
+          <label class="inline"><input type="checkbox" class="fFeature" value="crm" /> CRM</label>
+        </div>
+        <div class="row">
+          <label>ملاحظة داخلية<input id="fNote" placeholder="رقم الهاتف/المدينة/ملاحظة" /></label>
+          <button id="btnCreate" class="primary">إصدار المفتاح</button>
+        </div>
+        <div id="createMsg" class="msg"></div>
+      </section>
+
+      <section class="card">
+        <div class="row between">
+          <h2 style="margin:0">المفاتيح الصادرة (<span id="licCount">0</span>)</h2>
+          <div class="tabs">
+            <button class="tab active" data-view="licenses">المفاتيح</button>
+            <button class="tab" data-view="commands">سجل الأوامر</button>
+            <button class="tab" data-view="policy">السياسة السحابية</button>
+            <button class="tab" data-view="backup">النسخ الاحتياطي</button>
+          </div>
+        </div>
+
+        <div id="view-licenses" class="view">
+          <div id="licenses" class="list"></div>
+        </div>
+        <div id="view-commands" class="view" hidden>
+          <p class="muted small">كل أمر موقّع صادر عنك يظهر هنا ويمكن نسخه وإرساله للعميل.</p>
+          <div id="commands" class="list"></div>
+        </div>
+        <div id="view-policy" class="view" hidden>
+          <p>لإلغاء أو تعديل المفاتيح <strong>تلقائيًا عند اتصال أجهزة العملاء</strong> دون مراسلتهم:</p>
+          <ol class="small">
+            <li>اضغط «تنزيل ملف السياسة الموقّع».</li>
+            <li>انشر الملف على رابط ثابت متاح للإنترنت (مثل Supabase Storage عام للقراءة أو Vercel).</li>
+            <li>ضع الرابط في ملف <code>%APPDATA%\Tadber POS\.env.local</code> على أجهزة العملاء باسم <code>TADBER_LICENSE_POLICY_URL=...</code> (أو أرسله مع دليل التثبيت).</li>
+            <li>عند كل مزامنة يفحص التطبيق الملف ويطبّق الإلغاء/التحديثات الموقّعة، مع استمرار العمل أوفلاين بين الفحوص.</li>
+          </ol>
+          <p class="muted small">الأوامر الموقّعة (TDBR2) تعمل أيضًا بدون إنترنت إذا أرسلتها للعميل واستوردها من «الإعدادات ← الترخيص».</p>
+          <button id="btnPolicy" class="primary">تنزيل ملف السياسة الموقّع</button>
+        </div>
+        <div id="view-backup" class="view" hidden>
+          <p class="small">سجل المفاتيح والأوامر محفوظ خارج المشروع في <code id="backupPath"></code> مع نسخة احتياطية تلقائية <code>.bak</code>.</p>
+          <div class="row">
+            <button id="btnBackup" class="ghost">تنزيل نسخة احتياطية</button>
+            <label class="ghost file-label">استعادة من ملف<input id="restoreFile" type="file" accept=".json" hidden /></label>
+          </div>
+          <div id="backupMsg" class="msg"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="modal" class="modal" hidden>
+    <div class="card modal-card">
+      <div class="row between"><h2 id="modalTitle" style="margin:0"></h2><button id="modalClose" class="ghost tiny">إغلاق</button></div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

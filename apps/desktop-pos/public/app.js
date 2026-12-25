@@ -57,10 +57,13 @@ function renderAuth(setup, msg = "", ok = null) {
     needs_extra_users: "يمكنك إنشاء حساب مدير ثانٍ أو حساب كاشير الآن، أو تخطّي هذه الخطوة وإضافتها من الإعدادات.",
     ready: "أدخل اسم المستخدم / الإيميل وكلمة المرور للدخول إلى التطبيق.",
   };
-  $("authStep").textContent = `تهيئة النظام • ${Object.keys(titles).indexOf(state) + 1} / 4`;
+  const steps = ["needs_manager", "needs_activation", "needs_config", "needs_extra_users"];
+  const stepIdx = steps.indexOf(state);
+  const stepNames = ["حساب المدير", "التنشيط", "إعدادات النشاط", "حسابات إضافية"];
+  $("authStep").textContent = state === "ready" ? "تَدبير POS — تطبيق محلي" : `تهيئة النظام • الخطوة ${stepIdx + 1} من 4: ${stepNames[stepIdx] || ""}`;
   $("authTitle").textContent = titles[state] || "تَدبير";
   $("authDesc").textContent = descs[state] || "";
-  $("authFooter").innerHTML = stepDots(state === "ready" ? 3 : Object.keys(titles).indexOf(state), 4);
+  $("authFooter").innerHTML = state === "ready" ? "" : stepDots(stepIdx, 4);
   setMsg("authMsg", msg, ok);
 
   if (state === "needs_manager") {
@@ -86,11 +89,16 @@ function renderAuth(setup, msg = "", ok = null) {
     };
   } else if (state === "needs_activation") {
     $("authBody").innerHTML = `
-      <label>مفتاح التنشيط<textarea id="waKey" rows="3" placeholder="TDBR1...."></textarea></label>
+      <label>مفتاح التنشيط
+        <textarea id="waKey" rows="4" dir="ltr" spellcheck="false" placeholder="TDBR1...." style="font-family:Consolas,monospace;font-size:12px;direction:ltr;text-align:left"></textarea>
+      </label>
+      <div class="muted small">الصق المفتاح كما استلمته من مالك النظام. يبدأ بـ <code dir="ltr">TDBR1.</code> ويعمل بدون إنترنت. تجنّب إضافة مسافات أو أسطر إضافية.</div>
       <br/><button id="waSubmit" class="primary">تفعيل النظام</button>`;
     $("waSubmit").onclick = async () => {
       try {
-        const r = await api("/api/setup/activate", { method: "POST", body: { key: $("waKey").value.trim() } });
+        const key = $("waKey").value.trim();
+        if (!key) throw new Error("الرجاء لصق مفتاح التنشيط");
+        const r = await api("/api/setup/activate", { method: "POST", body: { key } });
         renderAuth(r.setup, "تم التفعيل بنجاح ✅", true);
       } catch (e) { setMsg("authMsg", e.message, false); }
     };
@@ -105,18 +113,21 @@ function renderAuth(setup, msg = "", ok = null) {
         <label>العملة<input id="wcCurrency" value="SYP" /></label>
         <label>سعر الصرف يدويًا<input id="wcRate" type="number" step="0.0001" value="1" /></label>
       </div>
-      <div class="row">
-        <label>الفرع (UUID اختياري)<input id="wcBranch" placeholder="للمزامنة السحابية" /></label>
-        <label>المستودع (UUID اختياري)<input id="wcWarehouse" placeholder="للمزامنة السحابية" /></label>
-        <label>الطرفية (UUID اختياري)<input id="wcTerminal" /></label>
-      </div>
-      <div class="muted small">طرق الدفع المسموحة:</div>
-      <div class="row">${DEFAULT_PAYMENTS.map((p) =>
-        `<label class="inline"><input type="checkbox" class="wcPay" value="${p}" checked /> ${p === "sham_cash" ? "شام كاش" : p}</label>`).join("")}</div>
+      <details class="advanced-box"><summary>إعدادات تقنية (اختياري — للمزامنة السحابية)</summary>
+        <div class="row" style="margin-top:8px">
+          <label>الفرع (UUID اختياري)<input id="wcBranch" dir="ltr" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /></label>
+          <label>المستودع (UUID اختياري)<input id="wcWarehouse" dir="ltr" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /></label>
+          <label>الطرفية (UUID اختياري)<input id="wcTerminal" dir="ltr" /></label>
+        </div>
+        <div class="muted small">اتركها فارغة إذا لم تربط سحابة الآن؛ يمكن إضافتها لاحقًا من الإعدادات.</div>
+      </details>
+      <div class="muted small" style="margin-top:8px">طرق الدفع المسموحة:</div>
+      <div class="row">${[{ v: "cash", l: "نقدًا" }, { v: "sham_cash", l: "شام كاش" }, { v: "card", l: "بطاقة" }, { v: "credit", l: "آجل" }].map((p) =>
+        `<label class="inline"><input type="checkbox" class="wcPay" value="${p.v}" checked /> ${p.l}</label>`).join("")}</div>
       <div class="row">
         <label class="inline"><input type="checkbox" id="wcTax" /> تفعيل الضريبة (معطّلة افتراضيًا)</label>
-        <label>اسم الضريبة<input id="wcTaxName" value="VAT" /></label>
-        <label>النسبة %<input id="wcTaxRate" type="number" step="0.01" value="0" /></label>
+        <label id="wcTaxNameWrap">اسم الضريبة<input id="wcTaxName" value="VAT" disabled /></label>
+        <label id="wcTaxRateWrap">النسبة %<input id="wcTaxRate" type="number" step="0.01" value="0" disabled /></label>
       </div>
       <button id="wcSubmit" class="primary">حفظ التهيئة والمتابعة</button>`;
     $("wcChoices").querySelectorAll("[data-biz]").forEach((el) => el.onclick = () => {
@@ -124,6 +135,8 @@ function renderAuth(setup, msg = "", ok = null) {
       $("wcChoices").querySelectorAll(".choice").forEach((c) => c.classList.remove("sel"));
       el.classList.add("sel");
     });
+    const syncTax = () => { const on = $("wcTax").checked; $("wcTaxName").disabled = !on; $("wcTaxRate").disabled = !on; };
+    $("wcTax").onchange = syncTax; syncTax();
     $("wcSubmit").onclick = async () => {
       try {
         const r = await api("/api/setup/config", { method: "POST", body: {
@@ -214,6 +227,24 @@ async function enterApp() {
   await refreshSync();
 }
 
+function renderActivationInfo(a, policyUrl) {
+  if (!a) { $("activationInfo").textContent = ""; return; }
+  const parts = [
+    `المستأجر: ${a.tid}`,
+    `الباقة: ${a.plan}`,
+    `الحد الأقصى للمستخدمين: ${a.max_users}`,
+    a.max_devices ? `الحد الأقصى للأجهزة: ${a.max_devices}` : null,
+    `الانتهاء: ${a.exp || "بدون انتهاء"}`,
+    a.revoked ? "الحالة: مُلغى ⛔" : (a.expired ? "الحالة: منتهي ⛔" : "الحالة: فعّال ✅"),
+    policyUrl ? `السياسة السحابية: ${policyUrl}` : "السياسة السحابية: غير مضبوطة (التحكم بالأوامر الموقّعة يعمل أوفلاين)",
+  ].filter(Boolean);
+  $("activationInfo").innerHTML = parts.map(esc).join(" • ");
+}
+function syncTaxUI() {
+  const on = $("setTaxEnabled").checked;
+  $("setTaxName").disabled = !on;
+  $("setTaxRate").disabled = !on;
+}
 async function loadSettings() {
   try {
     const s = await api("/api/settings");
@@ -230,8 +261,8 @@ async function loadSettings() {
     $("setTaxName").value = config.tax_name || "VAT";
     $("setTaxRate").value = config.tax_rate || 0;
     $("payMethod").value = (config.payment_methods || [])[0] || "cash";
-    const a = s.activation;
-    if (a) $("activationInfo").textContent = `مفتاح التنشيط: ${a.tid} | الباقة: ${a.plan} | الحد الأقصى للمستخدمين: ${a.max_users} | بصمة المفتاح: ${a.key_fingerprint}`;
+    renderActivationInfo(s.activation, s.licensePolicyUrl);
+    syncTaxUI();
   } catch {}
 }
 
@@ -255,6 +286,19 @@ async function refreshSync() {
   } catch {}
 }
 
+function actionLabel(action) {
+  const map = {
+    "auth.login": "تسجيل دخول", "auth.logout": "تسجيل خروج", "auth.login.failed": "محاولة دخول فاشلة",
+    "pos.sale.created": "حفظ فاتورة بيع", "pos.return.created": "حفظ مرتجع", "pos.shift.opened": "فتح وردية", "pos.shift.closed": "إغلاق وردية",
+    "user.created": "إنشاء حساب", "user.updated": "تعديل حساب", "settings.updated": "تعديل الإعدادات", "setup.configured": "حفظ التهيئة",
+    "setup.activated": "تنشيط النظام", "setup.activation.failed": "فشل تنشيط", "setup.manager.created": "إنشاء حساب المدير",
+    "activation.command.applied": "تطبيق أمر ترخيص", "activation.command.failed": "فشل أمر ترخيص", "activation.policy.checked": "فحص سياسة الترخيص",
+    "cloud.session.connected": "ربط السحابة", "cloud.session.disconnected": "فصل السحابة",
+    "sync.run": "مزامنة", "sync.catalog.pulled": "سحب كتالوج", "sync.stock.pulled": "سحب مخزون", "sync.outbox.pushed": "دفع العمليات",
+    "conflict.resolved": "معالجة تعارض", "pos.receipt.printed": "طباعة إيصال", "pos.drawer.opened": "فتح الدرج", "pos.drawer.failed": "فشل فتح الدرج",
+  };
+  return map[action] || action;
+}
 async function loadAudit() {
   if (!currentUser || currentUser.role !== "manager") return;
   try {
@@ -262,11 +306,18 @@ async function loadAudit() {
     if ($("logActor").value.trim()) q.set("actor", $("logActor").value.trim());
     if ($("logAction").value.trim()) q.set("action", $("logAction").value.trim());
     const r = await api("/api/audit?" + q.toString());
-    $("auditLog").innerHTML = (r.items || []).map((l) => `<div class="item">
-      <div><div class="name">${esc(l.actor_name)} <span class="meta">(${esc(l.actor_role)})</span> — ${esc(l.action)}</div>
-      <div class="meta">${esc(l.created_at)} ${l.entity_type ? `| ${esc(l.entity_type)} ${l.entity_id ? "· " + esc(String(l.entity_id).slice(0, 8)) : ""}` : ""}</div>
-      <div class="log-details">${esc(l.details_json ? JSON.stringify(l.details_json) : "")}</div></div></div>`).join("") || '<div class="muted small">لا توجد عمليات مسجلة.</div>';
-  } catch (e) { setMsg("syncInfo", e.message, false); }
+    const items = r.items || [];
+    $("auditLog").innerHTML = items.map((l) => {
+      const details = l.details_json ? JSON.stringify(l.details_json) : "";
+      return `<div class="log-row">
+        <div class="log-cell" data-label="الوقت"><span class="mono">${esc(String(l.created_at || "").replace("T", " ").replace("Z", ""))}</span></div>
+        <div class="log-cell" data-label="المستخدم"><strong>${esc(l.actor_name || "—")}</strong></div>
+        <div class="log-cell" data-label="الدور"><span class="pill ${l.actor_role === "manager" ? "pill-mgr" : "pill-cash"}">${esc(l.actor_role === "manager" ? "مدير" : l.actor_role === "cashier" ? "كاشير" : l.actor_role || "—")}</span></div>
+        <div class="log-cell" data-label="العملية"><div>${esc(actionLabel(l.action))}</div><div class="muted small mono">${esc(l.action || "")}</div></div>
+        <div class="log-cell log-details" data-label="التفاصيل">${esc(details)}</div>
+      </div>`;
+    }).join("") || '<div class="muted small" style="padding:10px">لا توجد عمليات مسجلة.</div>';
+  } catch (e) { setMsg("settingsMsg", e.message, false); }
 }
 
 async function loadUsers() {
@@ -445,6 +496,24 @@ $("btnSyncLogs").onclick = async () => {
   try { const r = await api("/api/sync/push-logs", { method: "POST" }); setMsg("cloudMsg", `سجل العمليات: ${JSON.stringify(r)}`, true); }
   catch (e) { setMsg("cloudMsg", e.message, false); }
 };
+$("btnApplyCommand").onclick = async () => {
+  try {
+    const command = $("licenseCommand").value.trim();
+    if (!command) throw new Error("الصق الأمر الموقّع أولًا");
+    const r = await api("/api/activation/command", { method: "POST", body: { command } });
+    $("licenseCommand").value = "";
+    setMsg("licenseMsg", `تم تطبيق الأمر (${r.cmd}) بنجاح ✅`, true);
+    await loadSettings(); await loadAudit();
+  } catch (e) { setMsg("licenseMsg", e.message, false); }
+};
+$("btnCheckPolicy").onclick = async () => {
+  try {
+    const r = await api("/api/activation/policy/check", { method: "POST" });
+    setMsg("licenseMsg", r.skipped ? "لا يوجد رابط سياسة سحابية مضبوط (TADBER_LICENSE_POLICY_URL)." : `تم فحص السياسة: ${r.action || (r.applied ? "applied" : "no-change")}`, true);
+    await loadSettings(); await loadAudit();
+  } catch (e) { setMsg("licenseMsg", e.message, false); }
+};
+$("setTaxEnabled").onchange = syncTaxUI;
 $("btnLogFilter").onclick = () => loadAudit();
 $("btnManager").onclick = () => {
   const panel = $("managerPanel");

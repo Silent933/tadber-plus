@@ -24,11 +24,11 @@ export function verifyPassword(password, stored) {
 export function setupState(db) {
   const users = db.prepare("select count(*) c from local_users").get().c;
   const activation = activationSummary(db);
-  if (users === 0) return { state: "needs_manager", activated: false, activation: null };
-  if (!activation) return { state: "needs_activation", activated: false, activation: null };
-  if (q.getMeta(db, "config_done") !== "1") return { state: "needs_config", activated: true, activation };
-  if (q.getMeta(db, "onboarding_users_done") !== "1") return { state: "needs_extra_users", activated: true, activation };
-  return { state: "ready", activated: true, activation };
+  if (users === 0) return { state: "needs_manager", activated: false, activation: null, activation_effective: false };
+  if (!activation) return { state: "needs_activation", activated: false, activation: null, activation_effective: false };
+  if (q.getMeta(db, "config_done") !== "1") return { state: "needs_config", activated: true, activation, activation_effective: activation.effective !== false };
+  if (q.getMeta(db, "onboarding_users_done") !== "1") return { state: "needs_extra_users", activated: true, activation, activation_effective: activation.effective !== false };
+  return { state: "ready", activated: true, activation, activation_effective: activation.effective !== false };
 }
 
 export function listUsers(db) {

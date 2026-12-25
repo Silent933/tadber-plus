@@ -6,6 +6,7 @@ export function getConfig() {
     supabaseAnonKey: anon,
     port: Number(process.env.TADBER_DESKTOP_PORT || 4310),
     deviceId: (process.env.TADBER_DEVICE_ID || process.env.COMPUTERNAME || "desktop").trim(),
+    licensePolicyUrl: (process.env.TADBER_LICENSE_POLICY_URL || "").trim(),
   };
 }
 

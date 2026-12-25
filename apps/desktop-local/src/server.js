@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { getConfig, assertCloudConfig } from "./config.js";
 import { openDb, q, transaction } from "./db.js";
 import { signInWithPassword, CloudError, cloudFetch } from "./cloud.js";
-import { activateLocal, activationSummary, revokeLocalKey } from "./activation.js";
+import { activateLocal, activationSummary, revokeLocalKey, applySignedCommand, applySignedPolicy } from "./activation.js";
 import {
   setupState, bootstrapManager, createLocalUser, updateLocalUser, listUsers,
   localLogin, localLogout, requireActor, requireManager, actorFromToken,
@@ -47,6 +47,20 @@ function sessionToken(req) {
 }
 function actor(req) { return requireActor(db, sessionToken(req)); }
 function manager(req) { return requireManager(db, sessionToken(req)); }
+function assertActivationEffective(action = "إجراء هذه العملية") {
+  const act = activationSummary(db);
+  if (!act) return;
+  if (act.revoked) throw new CloudError(`تم إيقاف تنشيط هذا الجهاز. لا يمكن ${action} قبل استيراد أمر استعادة موقّع.`, 403);
+  if (act.expired) throw new CloudError(`انتهت صلاحية مفتاح التنشيط. لا يمكن ${action} قبل إدخال مفتاح/أمر تجديد موقّع.`, 403);
+}
+
+async function fetchCloudLicensePolicy() {
+  if (!cfg.licensePolicyUrl) return { skipped: true, reason: "no_policy_url" };
+  const res = await fetch(cfg.licensePolicyUrl, { cache: "no-store", headers: { "Accept": "application/json" } });
+  if (!res.ok) throw new CloudError(`فشل جلب ملف سياسة الترخيص (${res.status})`, 502);
+  const policy = await res.json();
+  return applySignedPolicy(db, policy);
+}
 
 function serveStatic(req, res) {
   const url = new URL(req.url, "http://127.0.0.1");
@@ -258,7 +272,7 @@ async function handle(req, res) {
     // ---- settings (read: any signed-in user, write: manager) ----
     if (m === "GET" && p === "/api/settings") {
       actor(req);
-      return json(res, 200, { config: getConfigView(), activation: activationSummary(db) });
+      return json(res, 200, { config: getConfigView(), activation: activationSummary(db), licensePolicyUrl: cfg.licensePolicyUrl || null });
     }
     if (m === "POST" && p === "/api/settings") {
       const a = manager(req);
@@ -270,6 +284,23 @@ async function handle(req, res) {
       if (Array.isArray(body.payment_methods)) q.setMeta(db, "payment_methods", JSON.stringify(body.payment_methods.map(String).filter(Boolean)));
       logActivity(db, a, "settings.updated", "settings", null, { before, after: getConfigView() });
       return json(res, 200, { ok: true, config: getConfigView() });
+    }
+    if (m === "POST" && p === "/api/activation/command") {
+      const a = manager(req);
+      const body = await readBody(req);
+      const result = applySignedCommand(db, body.command || body.key || body.token);
+      if (!result.ok) {
+        logActivity(db, a, "activation.command.failed", "activation", null, { error: result.error });
+        return json(res, 400, result);
+      }
+      logActivity(db, a, "activation.command.applied", "activation", null, { cmd: result.cmd, changes: result.changes, reason: result.reason, detail: result.detail });
+      return json(res, 200, { ok: true, ...result, setup: setupState(db) });
+    }
+    if (m === "POST" && p === "/api/activation/policy/check") {
+      const a = manager(req);
+      const result = await fetchCloudLicensePolicy();
+      logActivity(db, a, "activation.policy.checked", "activation", null, result);
+      return json(res, 200, { ok: true, ...result, setup: setupState(db) });
     }
 
     // ---- cloud connection (manager only) ----
@@ -324,7 +355,7 @@ async function handle(req, res) {
 
     // ---- POS operations (any signed-in user; actor recorded in LOG) ----
     if (m === "POST" && p === "/api/sales") {
-      const a = actor(req);
+      const a = actor(req); assertActivationEffective("حفظ الفواتير");
       const body = await readBody(req);
       const tenantId = activeTenantId(db);
       if (tenantId && !body.tenant_id) body.tenant_id = tenantId;
@@ -332,7 +363,7 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, ...createLocalSale(db, body, a), actor: { name: a.name, role: a.role }, sync: syncStatus(db) });
     }
     if (m === "POST" && p === "/api/returns") {
-      const a = actor(req);
+      const a = actor(req); assertActivationEffective("تسجيل المرتجعات");
       const body = await readBody(req);
       const tenantId = activeTenantId(db);
       if (tenantId && !body.tenant_id) body.tenant_id = tenantId;
@@ -340,14 +371,14 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, ...createLocalReturn(db, body, a), actor: { name: a.name, role: a.role }, sync: syncStatus(db) });
     }
     if (m === "POST" && p === "/api/shifts/open") {
-      const a = actor(req);
+      const a = actor(req); assertActivationEffective("فتح الورديات");
       const body = await readBody(req);
       const tenantId = activeTenantId(db);
       if (tenantId && !body.tenant_id) body.tenant_id = tenantId;
       return json(res, 200, { ok: true, ...openLocalShift(db, body, a), sync: syncStatus(db) });
     }
     if (m === "POST" && p === "/api/shifts/close") {
-      const a = actor(req);
+      const a = actor(req); assertActivationEffective("إغلاق الورديات");
       const body = await readBody(req);
       return json(res, 200, { ok: true, ...closeLocalShift(db, body, a), sync: syncStatus(db) });
     }
@@ -383,12 +414,17 @@ async function handle(req, res) {
     if (m === "POST" && p === "/api/sync/run") {
       const a = manager(req); assertCloudConfig(cfg);
       const body = await readBody(req);
+      let policy = null;
+      if (cfg.licensePolicyUrl) {
+        try { policy = await fetchCloudLicensePolicy(); } catch (e) { policy = { error: e.message }; }
+        if (policy && policy.applied) logActivity(db, a, "activation.policy.checked", "activation", null, policy);
+      }
       let catalog = null, stock = null, pushed = null;
       try { catalog = await pullCatalog(cfg, db); } catch (e) { catalog = { error: e.message }; }
       if (body.warehouse_id) { try { stock = await pullStock(cfg, db, String(body.warehouse_id)); } catch (e) { stock = { error: e.message }; } }
       try { pushed = await pushOutbox(cfg, db); } catch (e) { pushed = { error: e.message }; }
-      logActivity(db, a, "sync.run", "sync", null, { catalog, stock, pushed: pushed?.pushed ?? null });
-      return json(res, 200, { ok: true, catalog, stock, pushed, sync: syncStatus(db) });
+      logActivity(db, a, "sync.run", "sync", null, { policy, catalog, stock, pushed: pushed?.pushed ?? null });
+      return json(res, 200, { ok: true, policy, catalog, stock, pushed, sync: syncStatus(db) });
     }
     if (m === "POST" && p === "/api/sync/push-logs") {
       const a = manager(req); assertCloudConfig(cfg);

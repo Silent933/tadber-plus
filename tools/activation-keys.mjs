@@ -1,58 +1,16 @@
 #!/usr/bin/env node
-// Owner-only CLI for issuing signed offline activation keys.
+// Owner-only CLI for issuing signed offline activation keys, commands and cloud policy.
 // Private key NEVER goes into the repo; public key is embedded in the desktop app.
 import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  ROOT, KEY_PREFIX, CMD_PREFIX, UUID_RE, ownerPaths, b64url, unb64url,
+  publicSpkiFromPrivate, loadPrivateKey, loadEmbeddedPublicKey,
+  signActivationKey, signCommand, signPolicy, verifyToken, keyFingerprint,
+} from "./activation-core.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, "..");
-const DEFAULT_OWNER_DIR = process.env.TADBER_OWNER_KEY_DIR
-  || path.join(process.env.APPDATA || path.join(os.homedir(), ".config"), "Tadber POS", "owner");
-const PRIVATE_KEY_FILE = path.join(DEFAULT_OWNER_DIR, "activation-private.pem");
-const PUBLIC_KEY_MODULE = path.join(ROOT, "apps", "desktop-local", "src", "activation-public-key.js");
-
-const PREFIX = "TDBR1";
-
-function b64url(buf) { return Buffer.from(buf).toString("base64url"); }
-function unb64url(str) { return Buffer.from(str, "base64url"); }
-
-function publicSpkiBase64(privateKeyPem) {
-  const priv = crypto.createPrivateKey(privateKeyPem);
-  const pub = crypto.createPublicKey(priv);
-  return pub.export({ type: "spki", format: "der" }).toString("base64");
-}
-
-function loadPrivateKey() {
-  if (!fs.existsSync(PRIVATE_KEY_FILE)) {
-    throw new Error(`Owner private key not found at ${PRIVATE_KEY_FILE}. Run: node tools/activation-keys.mjs init`);
-  }
-  return fs.readFileSync(PRIVATE_KEY_FILE, "utf8");
-}
-
-function loadEmbeddedPublicKey() {
-  const mod = fs.readFileSync(PUBLIC_KEY_MODULE, "utf8");
-  const m = mod.match(/export const ACTIVATION_PUBLIC_KEY_SPKI\s*=\s*"([^"]+)"/);
-  if (!m) throw new Error("Cannot read embedded public key from " + PUBLIC_KEY_MODULE);
-  return m[1];
-}
-
-function signPayload(payload, privateKeyPem) {
-  const body = `${PREFIX}.${b64url(JSON.stringify(payload))}`;
-  const sig = crypto.sign(null, Buffer.from(body, "utf8"), crypto.createPrivateKey(privateKeyPem));
-  return `${body}.${b64url(sig)}`;
-}
-
-function signWithEmbeddedPublicKey(key) {
-  const parts = String(key || "").trim().split(".");
-  if (parts.length !== 3 || parts[0] !== PREFIX) throw new Error("Invalid key format");
-  const body = `${parts[0]}.${parts[1]}`;
-  const sig = unb64url(parts[2]);
-  const pub = crypto.createPublicKey({ key: Buffer.from(loadEmbeddedPublicKey(), "base64"), format: "der", type: "spki" });
-  return crypto.verify(null, Buffer.from(body, "utf8"), pub, sig);
-}
+const { ownerDir, privateKeyFile, publicKeyModule } = ownerPaths();
 
 function args(argv) {
   const out = { _: [] };
@@ -73,17 +31,55 @@ function usage() {
 
   node tools/activation-keys.mjs init [--public-out FILE]
       Generate Ed25519 keypair. Private key stays at:
-      ${PRIVATE_KEY_FILE}
-      Public key is written to ${PUBLIC_KEY_MODULE} (safe to embed/ship).
+      ${privateKeyFile}
+      Public key is written to ${publicKeyModule} (safe to embed/ship).
 
   node tools/activation-keys.mjs create --tenant <uuid> [--plan NAME] [--max-users N]
-                                        [--expires YYYY-MM-DD] [--name LABEL] [--out FILE]
-      Issue a signed offline activation key for this tenant.
+                                        [--max-devices N] [--expires YYYY-MM-DD] [--name LABEL] [--out FILE]
+      Issue a signed offline activation key (TDBR1).
 
-  node tools/activation-keys.mjs inspect <KEY>
-      Verify a key against the embedded public key and print its claims.
+  node tools/activation-keys.mjs command --kid <uuid> --cmd update|revoke|restore
+                                         [--plan NAME] [--max-users N] [--max-devices N]
+                                         [--expires YYYY-MM-DD] [--features a,b] [--reason TEXT] [--out FILE]
+      Issue a signed device command (TDBR2) for update / revoke / restore.
+
+  node tools/activation-keys.mjs policy --revoked <kid1,kid2> [--out FILE]
+      Generate a signed cloud policy JSON to publish online for automatic checks.
+
+  node tools/activation-keys.mjs inspect <KEY_OR_COMMAND>
+      Verify a key/command against the embedded public key and print its claims.
 `);
 }
+
+function parseExpires(value) {
+  if (!value || value === true) return null;
+  const d = new Date(String(value));
+  if (Number.isNaN(d.getTime())) throw new Error("--expires must be a valid date (YYYY-MM-DD)");
+  return d.toISOString().slice(0, 10);
+}
+function parseNum(value, fallback, name, min = 1, max = 10000) {
+  if (!value || value === true) return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`--${name} must be ${min}..${max}`);
+  return n;
+}
+function parseFeatures(value) {
+  if (!value || value === true) return undefined;
+  const out = {};
+  for (const f of String(value).split(",").map((x) => x.trim()).filter(Boolean)) {
+    const [name, flag] = f.split(":");
+    out[name] = flag ? flag !== "0" && flag !== "false" : true;
+  }
+  return out;
+}
+function writeOut(text, out) {
+  if (out && out !== true) {
+    const p = pathResolve(String(out));
+    fs.writeFileSync(p, text + "\n", { mode: 0o600 });
+    console.log(`Written to ${p}`);
+  } else console.log(text);
+}
+function pathResolve(p) { return p.startsWith("/") || /^[A-Za-z]:/.test(p) ? p : `${ROOT}/${p}`; }
 
 function main() {
   const a = args(process.argv.slice(2));
@@ -91,64 +87,84 @@ function main() {
   if (!cmd || cmd === "help" || a.help) return usage();
 
   if (cmd === "init") {
-    fs.mkdirSync(DEFAULT_OWNER_DIR, { recursive: true });
-    if (fs.existsSync(PRIVATE_KEY_FILE) && !a.force) {
+    fs.mkdirSync(ownerDir, { recursive: true });
+    if (fs.existsSync(privateKeyFile) && !a.force) {
       throw new Error("Owner private key already exists. Use --force to rotate (existing keys become invalid).");
     }
     const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
-    fs.writeFileSync(PRIVATE_KEY_FILE, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
-    const spki = publicKey.export({ type: "spki", format: "der" }).toString("base64");
-    const pubFile = a["public-out"] ? path.resolve(String(a["public-out"])) : PUBLIC_KEY_MODULE;
+    fs.writeFileSync(privateKeyFile, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+    const spki = publicSpkiFromPrivate(privateKey.export({ type: "pkcs8", format: "pem" }));
+    const pubFile = a["public-out"] ? pathResolve(String(a["public-out"])) : publicKeyModule;
     fs.mkdirSync(path.dirname(pubFile), { recursive: true });
     fs.writeFileSync(pubFile, `// Public verification key (NOT a secret). Generated by tools/activation-keys.mjs init.\nexport const ACTIVATION_PUBLIC_KEY_SPKI = "${spki}";\n`);
-    console.log(`Private key (keep private, do NOT commit): ${PRIVATE_KEY_FILE}`);
+    console.log(`Private key (keep private, do NOT commit): ${privateKeyFile}`);
     console.log(`Public key written to: ${pubFile}`);
     return;
   }
 
   if (cmd === "create") {
     const tid = String(a.tenant || "").trim().toLowerCase();
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(tid)) {
-      throw new Error("--tenant must be a UUID (this becomes the tenant_id in the app and cloud).");
-    }
-    const maxUsers = a["max-users"] ? Number(a["max-users"]) : 10;
-    if (!Number.isInteger(maxUsers) || maxUsers < 1 || maxUsers > 10000) throw new Error("--max-users must be 1..10000");
-    let exp = null;
-    if (a.expires && a.expires !== true) {
-      const d = new Date(String(a.expires));
-      if (Number.isNaN(d.getTime())) throw new Error("--expires must be a valid date (YYYY-MM-DD)");
-      exp = d.toISOString().slice(0, 10);
-    }
+    if (!UUID_RE.test(tid)) throw new Error("--tenant must be a UUID (this becomes the tenant_id in the app and cloud).");
     const payload = {
       kid: crypto.randomUUID(),
       tid,
       plan: String(a.plan || "standard"),
-      max_users: maxUsers,
-      exp,
+      max_users: parseNum(a["max-users"], 10, "max-users"),
+      max_devices: parseNum(a["max-devices"], 2, "max-devices", 1, 1000),
+      exp: parseExpires(a.expires),
       name: String(a.name || ""),
+      features: parseFeatures(a.features) || { cloud_sync: true, reports: true, hr: false },
       iat: new Date().toISOString(),
     };
-    const key = signPayload(payload, loadPrivateKey());
-    if (a.out && a.out !== true) {
-      fs.writeFileSync(path.resolve(String(a.out)), key + "\n", { mode: 0o600 });
-      console.log(`Key written to ${path.resolve(String(a.out))}`);
-    } else {
-      console.log(key);
-    }
+    writeOut(signActivationKey(payload, loadPrivateKey()), a.out);
     console.log("Claims: " + JSON.stringify(payload));
     return;
   }
 
+  if (cmd === "command") {
+    const kid = String(a.kid || "").trim().toLowerCase();
+    if (!UUID_RE.test(kid)) throw new Error("--kid must be a UUID");
+    const action = String(a.cmd || "");
+    if (!["update", "revoke", "restore"].includes(action)) throw new Error("--cmd must be update, revoke or restore");
+    const changes = {};
+    if (a.plan) changes.plan = String(a.plan);
+    if (a["max-users"]) changes.max_users = parseNum(a["max-users"], 10, "max-users");
+    if (a["max-devices"]) changes.max_devices = parseNum(a["max-devices"], 2, "max-devices", 1, 1000);
+    if (a.expires) changes.exp = parseExpires(a.expires);
+    const features = parseFeatures(a.features);
+    if (features) changes.features = features;
+    const payload = {
+      kid, cmd: action, changes, reason: String(a.reason || ""), iat: new Date().toISOString(),
+    };
+    writeOut(signCommand(payload, loadPrivateKey()), a.out);
+    console.log("Command: " + JSON.stringify(payload));
+    return;
+  }
+
+  if (cmd === "policy") {
+    const revoked = String(a.revoked || "").split(",").map((x) => x.trim().toLowerCase()).filter(UUID_RE.test);
+    const policy = signPolicy({
+      v: 1,
+      iat: new Date().toISOString(),
+      keys: Object.fromEntries(revoked.map((kid) => [kid, { revoked: true }])),
+    }, loadPrivateKey());
+    writeOut(JSON.stringify(policy, null, 2), a.out || "tools/license-manager/public/license-policy.json");
+    console.log(`Policy covers ${revoked.length} revoked key(s).`);
+    return;
+  }
+
   if (cmd === "inspect") {
-    const key = String(a._[1] || "").trim();
-    if (!key) throw new Error("Pass a key to inspect");
-    const parts = key.split(".");
-    if (parts.length !== 3) throw new Error("Invalid key format");
-    const valid = signWithEmbeddedPublicKey(key);
-    const payload = JSON.parse(unb64url(parts[1]).toString("utf8"));
-    console.log("signature_valid=" + valid);
-    console.log(JSON.stringify(payload, null, 2));
-    if (!valid) process.exitCode = 2;
+    const token = String(a._[1] || "").trim();
+    if (!token) throw new Error("Pass a key or command to inspect");
+    const prefix = token.startsWith(CMD_PREFIX + ".") ? CMD_PREFIX : KEY_PREFIX;
+    const check = verifyToken(token, prefix, loadEmbeddedPublicKey());
+    console.log("signature_valid=" + check.ok);
+    if (check.ok) {
+      console.log("kind=" + (prefix === CMD_PREFIX ? "command" : "activation_key"));
+      console.log("fingerprint=" + keyFingerprint(token));
+      console.log(JSON.stringify(check.payload, null, 2));
+    } else console.log("error=" + check.error);
+    if (!check.ok) process.exitCode = 2;
     return;
   }
 

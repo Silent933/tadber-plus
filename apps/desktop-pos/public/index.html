@@ -90,8 +90,11 @@
 
       <!-- Manager-only console: LOG / Users / Settings -->
       <section class="panel manager-only" id="managerPanel" hidden>
-        <div class="row" style="justify-content:space-between">
-          <h2 style="margin:0">لوحة المدير</h2>
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div>
+            <h2 style="margin:0">لوحة المدير <span class="badge role" style="font-size:11px;vertical-align:middle">للمدراء فقط</span></h2>
+            <p class="muted small" style="margin:4px 0 0">الإعدادات والسجل والحسابات لا تظهر للكاشير.</p>
+          </div>
           <div class="tabs">
             <button class="tab active" data-tab="log">سجل العمليات (LOG)</button>
             <button class="tab" data-tab="users">الحسابات</button>
@@ -100,14 +103,17 @@
         </div>
 
         <div id="tab-log" class="tab-body">
-          <p class="muted small">كل عملية تظهر مع اسم الحساب الذي نفّذها والدور والوقت. هذا السجل لا يظهر للكاشير.</p>
+          <p class="muted small">كل عملية مسجّلة باسم الحساب والدور والوقت. هذا السجل لا يظهر للكاشير ولا يمكن تعديله.</p>
           <div class="row">
             <label>بحث باسم المستخدم<input id="logActor" placeholder="الاسم..." /></label>
-            <label>بحث بالعملية<input id="logAction" placeholder="مثل pos.sale.created" /></label>
+            <label>بحث بالعملية<input id="logAction" placeholder="مثل pos.sale.created" dir="ltr" /></label>
             <button id="btnLogFilter" class="ghost">تصفية</button>
             <a id="btnLogExport" class="ghost link-btn" href="/api/audit/export" download>تصدير CSV</a>
           </div>
-          <div id="auditLog" class="list small"></div>
+          <div class="log-wrap">
+            <div class="log-head"><span>الوقت</span><span>المستخدم</span><span>الدور</span><span>العملية</span><span>التفاصيل</span></div>
+            <div id="auditLog" class="log-body"></div>
+          </div>
         </div>
 
         <div id="tab-users" class="tab-body" hidden>
@@ -132,29 +138,38 @@
             </select></label>
             <label>العملة<input id="setCurrency" /></label>
             <label>سعر الصرف<input id="setRate" type="number" step="0.0001" /></label>
-            <label>الفرع (UUID)<input id="setBranch" /></label>
-            <label>المستودع (UUID)<input id="setWarehouse" /></label>
-            <label>الطرفية (UUID)<input id="setTerminal" /></label>
+            <label>الفرع (UUID)<input id="setBranch" dir="ltr" /></label>
+            <label>المستودع (UUID)<input id="setWarehouse" dir="ltr" /></label>
+            <label>الطرفية (UUID)<input id="setTerminal" dir="ltr" /></label>
             <button id="btnSaveSettings" class="primary">حفظ التهيئة</button>
           </div>
           <div class="row">
-            <label>طرق الدفع (مفصولة بفاصلة)<input id="setPayments" placeholder="cash, sham_cash, card" /></label>
-            <label><input type="checkbox" id="setTaxEnabled" /> تفعيل الضريبة</label>
-            <label>اسم الضريبة<input id="setTaxName" /></label>
-            <label>النسبة %<input id="setTaxRate" type="number" step="0.01" value="0" /></label>
+            <label>طرق الدفع (مفصولة بفاصلة)<input id="setPayments" placeholder="cash, sham_cash, card" dir="ltr" /></label>
+            <label class="inline"><input type="checkbox" id="setTaxEnabled" /> تفعيل الضريبة</label>
+            <label id="taxNameWrap">اسم الضريبة<input id="setTaxName" /></label>
+            <label id="taxRateWrap">النسبة %<input id="setTaxRate" type="number" step="0.01" value="0" /></label>
           </div>
           <div id="settingsMsg" class="msg"></div>
+          <hr />
+          <h3>الترخيص والتنشيط</h3>
+          <p class="muted small">استورد أمرًا موقّعًا (تحديث باقة/حد مستخدمين/صلاحيات، أو إلغاء/استعادة تنشيط). الأمر يعمل أوفلاين ويأتي من مالك النظام.</p>
+          <div class="row">
+            <label style="min-width:320px;flex:3">أمر موقّع (TDBR2...)<textarea id="licenseCommand" rows="2" dir="ltr" placeholder="TDBR2...." style="width:100%;border:1px solid #ccc;border-radius:8px;padding:8px;font-family:Consolas,monospace;font-size:12px"></textarea></label>
+            <button id="btnApplyCommand" class="primary">استيراد الأمر</button>
+            <button id="btnCheckPolicy" class="ghost">فحص السياسة السحابية</button>
+          </div>
+          <div id="licenseMsg" class="msg"></div>
+          <div id="activationInfo" class="muted small"></div>
           <hr />
           <h3>ربط السحابة (للمزامنة عند الاتصال)</h3>
           <p class="muted small">إدخال بيانات Supabase Auth للمدير فقط. لا تُحفظ كلمة المرور في قاعدة البيانات المحلية.</p>
           <div class="row">
-            <label>إيميل Supabase<input id="cloudEmail" type="email" /></label>
+            <label>إيميل Supabase<input id="cloudEmail" type="email" dir="ltr" /></label>
             <label>كلمة المرور<input id="cloudPassword" type="password" /></label>
             <button id="btnCloudLogin" class="ghost">ربط / تسجيل دخول سحابي</button>
             <button id="btnCloudLogout" class="ghost">فصل السحابة</button>
           </div>
           <div id="cloudStatus" class="muted small"></div>
-          <div id="activationInfo" class="muted small"></div>
         </div>
       </section>
     </main>
