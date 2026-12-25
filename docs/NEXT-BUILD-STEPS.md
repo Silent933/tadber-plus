@@ -279,4 +279,7 @@ ode:sqlite): pps/desktop-local (API + SQLite outbox/catalog/stock), pps/deskto
 - Offline sale flow: save sale -> SQLite + sync_outbox pending; "Sync now" pushes pending sales via pos_post_sale RPC with idempotency key = event id.
 - Checks passed: 
 pm run check:desktop (desktop-local tests 3/3 + JS syntax checks).
-- Still pending for full P3: delta pull cursors, full shift/return local flows, conflict resolution UI, packaging (.exe), hardware bridge hardening, and end-to-end cloud sync smoke on applied P3 RPCs.
+- Windows packaging configured (electron-builder NSIS/portable scripts in pps/desktop-shell; DB stored in userData; env loaded from userData/.env.local). Build command: from pps/desktop-shell run 
+pm install then 
+pm run dist:win (needs internet/binaries).
+- Still pending for full P3: delta pull cursors, full shift/return local flows, conflict resolution UI, signed installer, and end-to-end cloud sync smoke on applied P3 RPCs.

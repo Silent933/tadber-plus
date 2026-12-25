@@ -4,15 +4,43 @@
   "version": "0.0.1",
   "type": "module",
   "main": "src/main.js",
+  "description": "Tadber local-first desktop POS shell",
+  "author": "Tadber",
   "scripts": {
     "dev": "electron .",
     "start": "electron .",
-    "check": "node --check src/main.js && node --check src/preload.cjs"
+    "check": "node --check src/main.js && node --check src/preload.cjs",
+    "pack:win": "electron-builder --win portable --x64 --dir",
+    "dist:win": "electron-builder --win nsis --x64"
   },
   "dependencies": {
     "@tadber/desktop-local": "0.0.1"
   },
   "devDependencies": {
-    "electron": "^31.7.7"
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.tadber.desktoppos",
+    "productName": "Tadber POS",
+    "directories": { "output": "dist" },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "../desktop-local", "to": "desktop-local", "filter": ["**/*"] },
+      { "from": "../desktop-pos", "to": "desktop-pos", "filter": ["**/*"] }
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Tadber-POS-Setup-${version}.${ext}"
+    }
   }
 }
