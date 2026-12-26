@@ -11,6 +11,7 @@ import {
   localLogin, localLogout, requireActor, requireManager, actorFromToken,
 } from "./accounts.js";
 import { logActivity, listActivity, pushActivityToCloud } from "./audit.js";
+import { MODULES, ACTIONS, MODULE_MAP, listModuleRows, enrichModuleRows, createModuleRow, updateModuleRow, applyModuleAction, moduleOptions, dashboardSummary } from "./local-modules.js";
 import {
   getSession, saveSession, clearSession, activeTenantId, searchCatalog, lookupBarcode, localStock,
   createLocalSale, createLocalReturn, openLocalShift, closeLocalShift,
@@ -445,6 +446,53 @@ async function handle(req, res) {
       const a = manager(req); assertCloudConfig(cfg);
       const r = await pushActivityToCloud(cfg, db, { deviceId: cfg.deviceId });
       return json(res, 200, { ok: true, ...r });
+    }
+
+    // ---- local-first business modules (no Supabase/Vercel calls) ----
+    if (m === "GET" && p === "/api/modules/meta") {
+      const a = actor(req);
+      const isManager = a.role === "manager";
+      const visible = MODULES.filter((mod) => isManager || mod.role === "any");
+      return json(res, 200, {
+        role: a.role,
+        modules: visible.map((mod) => ({
+          id: mod.id, group: mod.group, title: mod.title, role: mod.role,
+          editable: !!mod.editable, readOnly: !!mod.readOnly,
+          fields: mod.fields || [], columns: mod.columns || [],
+        })),
+        actions: isManager ? ACTIONS : [],
+        options: isManager ? moduleOptions(db) : { warehouse: moduleOptions(db).warehouse, variant: moduleOptions(db).variant },
+        summary: dashboardSummary(db),
+      });
+    }
+    if (p.startsWith("/api/modules/")) {
+      const seg = p.slice("/api/modules/".length).split("/").filter(Boolean);
+      const a = actor(req);
+      const isManager = a.role === "manager";
+      if (seg[0] === "actions" && m === "POST") {
+        if (!isManager) throw new CloudError("هذا الإجراء للمدير فقط", 403);
+        assertActivationEffective("تعديل البيانات المحلية");
+        const body = await readBody(req);
+        const result = applyModuleAction(db, String(seg[1] || ""), body, a, activeTenantId(db));
+        return json(res, 200, result);
+      }
+      const mod = MODULE_MAP.get(seg[0]);
+      if (!mod) return json(res, 404, { error: "وحدة غير معروفة" });
+      if (mod.role === "manager" && !isManager) throw new CloudError("هذه الوحدة للمدير فقط", 403);
+      if (m === "GET") {
+        const rows = enrichModuleRows(db, mod.id, listModuleRows(db, mod.id));
+        return json(res, 200, { items: rows, options: moduleOptions(db), summary: dashboardSummary(db) });
+      }
+      if (!isManager || mod.writeRole !== "manager" || mod.readOnly) throw new CloudError("لا تملك صلاحية التعديل", 403);
+      assertActivationEffective("تعديل البيانات المحلية");
+      if (m === "POST") {
+        const body = await readBody(req);
+        return json(res, 200, { ok: true, item: createModuleRow(db, mod.id, body, a, activeTenantId(db)) });
+      }
+      if (m === "PATCH" && seg[1]) {
+        const body = await readBody(req);
+        return json(res, 200, { ok: true, item: updateModuleRow(db, mod.id, decodeURIComponent(seg[1]), body, a) });
+      }
     }
 
     if (p.startsWith("/api/")) return json(res, 404, { error: "Not found" });

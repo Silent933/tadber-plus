@@ -4,6 +4,6 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "check": "node --check public/app.js"
+    "check": "node --check public/app.js && node --check public/modules.js"
   }
 }

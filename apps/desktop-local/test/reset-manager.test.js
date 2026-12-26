@@ -24,7 +24,7 @@ test("reset manager during setup returns to step 1 and is blocked after activati
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tadber-reset-"));
   const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
   const spki = publicKey.export({ type: "spki", format: "der" }).toString("base64");
-  const port = 55000 + Math.floor(Math.random() * 10000);
+  const port = 55000 + Math.floor(Math.random() * 4000);
   const base = `http://127.0.0.1:${port}`;
   const proc = spawn(process.execPath, [path.resolve(__dirname, "../src/server.js")], {
     cwd: path.resolve(__dirname, ".."),

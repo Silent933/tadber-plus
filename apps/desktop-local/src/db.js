@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { ensureModuleSchema } from "./local-modules.js";
 
 export function openDb(dbPath) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -98,8 +99,9 @@ function migrate(db) {
     "alter table local_users add column synced_at text",
     "alter table activity_logs add column synced_at text",
   ]) { try { db.exec(sql); } catch {} }
+  ensureModuleSchema(db);
   // stable schema version marker
-  q.setMeta(db, "schema_version", "2");
+  q.setMeta(db, "schema_version", "3");
 }
 
 export function transaction(db, fn) {

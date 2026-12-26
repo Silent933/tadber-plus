@@ -8,6 +8,7 @@ let currentUser = null;
 let config = {};
 let bizType = "cosmetics";
 let extraRows = [];
+let wizardOverride = null;
 
 async function api(path, opts = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -285,10 +286,12 @@ async function enterApp() {
   $("actorBadge").textContent = `${currentUser.name} (${isManager ? "مدير" : "كاشير"})`;
   $("actorBadge").className = "badge role";
   $("statusLine").textContent = `مرحبًا ${currentUser.name} • يعمل محليًا على هذا الجهاز • ${me.cloud?.signedIn ? "السحابة متصلة" : "السحابة غير متصلة (أوفلاين)"}`;
+  $("sideTenant").textContent = `مرحبًا ${currentUser.name} • تشغيل محلي`;
   $("cur").textContent = (config.currency_code || "SYP");
   await loadSettings();
   await doSearch();
   await refreshSync();
+  await window.TadberModules?.init();
 }
 
 function renderActivationInfo(a, policyUrl) {
@@ -347,6 +350,7 @@ async function refreshSync() {
     }));
     const cs = await api("/api/cloud/session");
     $("cloudStatus").textContent = cs.signedIn ? `متصل بـ ${cs.email}` : "غير متصل بالسحابة — البيع يعمل محليًا.";
+    window.TadberModules?.refreshSummary().catch(() => {});
   } catch {}
 }
 
@@ -412,7 +416,7 @@ function renderCatalog(items) {
   $("catalog").innerHTML = (items || []).map((v) => `<div class="item">
     <div><div class="name">${esc(v.name || v.sku || v.id)}</div><div class="meta">${esc(v.sku || "")} ${v.barcode ? `| ${esc(v.barcode)}` : ""} | ${esc(v.currency_code || config.currency_code || "")} ${money(v.price)}</div></div>
     <button class="ghost" data-add="${esc(v.id)}">إضافة</button>
-  </div>`).join("") || '<div class="muted small">لا نتائج. اسحب الكتالوج من لوحة المدير بعد ربط السحابة.</div>';
+  </div>`).join("") || '<div class="muted small">لا نتائج. أضف الأصناف من «الكتالوج ← المنتجات والأصناف» أو اسحب الكتالوج من السحابة.</div>';
   $("catalog").querySelectorAll("[data-add]").forEach((btn) => btn.addEventListener("click", () => {
     const v = items.find((x) => x.id === btn.getAttribute("data-add")); if (v) addToCart(v);
   }));
@@ -459,6 +463,7 @@ async function saveSale() {
     lastReceipt = { ...payload, id: r.id, total };
     setMsg("saleMsg", `حفظها ${r.actor?.name || currentUser.name} محليًا • رقم: ${r.id.slice(0, 8)}`, true);
     cart = []; $("note").value = ""; renderCart(); await refreshSync(); await loadAudit();
+    window.TadberModules?.refreshSummary().catch(() => {});
   } catch (e) { setMsg("saleMsg", e.message, false); }
 }
 function printReceipt() {
@@ -560,6 +565,14 @@ $("btnSyncLogs").onclick = async () => {
   try { const r = await api("/api/sync/push-logs", { method: "POST" }); setMsg("cloudMsg", `سجل العمليات: ${JSON.stringify(r)}`, true); }
   catch (e) { setMsg("cloudMsg", e.message, false); }
 };
+$("btnPullCatalog").onclick = async () => {
+  setMsg("cloudMsg", "جارٍ سحب الكتالوج من السحابة...", null);
+  try {
+    const r = await api("/api/sync/pull-catalog", { method: "POST" });
+    setMsg("cloudMsg", `تم سحب الكتالوج: ${JSON.stringify(r)}`, true);
+    await refreshSync(); await loadAudit(); await window.TadberModules?.refresh();
+  } catch (e) { setMsg("cloudMsg", e.message, false); }
+};
 $("btnApplyCommand").onclick = async () => {
   try {
     const command = $("licenseCommand").value.trim();
@@ -579,18 +592,6 @@ $("btnCheckPolicy").onclick = async () => {
 };
 $("setTaxEnabled").onchange = syncTaxUI;
 $("btnLogFilter").onclick = () => loadAudit();
-$("btnManager").onclick = () => {
-  const panel = $("managerPanel");
-  panel.hidden = !panel.hidden;
-  if (!panel.hidden) { loadAudit(); loadUsers(); }
-};
-document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
-  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
-  t.classList.add("active");
-  document.querySelectorAll(".tab-body").forEach((b) => { b.hidden = b.id !== "tab-" + t.getAttribute("data-tab"); });
-  if (t.getAttribute("data-tab") === "log") loadAudit();
-  if (t.getAttribute("data-tab") === "users") loadUsers();
-});
 $("btnLogout").onclick = async () => {
   try { await api("/api/auth/logout", { method: "POST" }); } catch {}
   localStorage.removeItem(TOKEN_KEY);

@@ -41,8 +41,9 @@ export function upsertVariant(db, v) {
 }
 
 export function setStock(db, tenantId, warehouseId, variantId, onHand) {
-  db.prepare(`insert into local_stock(tenant_id,warehouse_id,variant_id,on_hand_qty,updated_at)
-    values(?,?,?,?,?) on conflict(tenant_id,warehouse_id,variant_id) do update set on_hand_qty=excluded.on_hand_qty, updated_at=excluded.updated_at`)
+  db.prepare(`insert into local_stock(tenant_id,warehouse_id,variant_id,on_hand_qty,local_dirty,updated_at)
+    values(?,?,?,?,0,?) on conflict(tenant_id,warehouse_id,variant_id)
+    do update set on_hand_qty=excluded.on_hand_qty, updated_at=excluded.updated_at where local_stock.local_dirty=0`)
     .run(tenantId, warehouseId, variantId, Number(onHand || 0), nowIso());
 }
 
