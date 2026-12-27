@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import { CloudError } from "./cloud.js";
 import { logActivity } from "./audit.js";
+import { transaction } from "./db.js";
+import {
+  ensureLinkSchema, postAccountingForEvent, enqueueNotificationForEvent,
+  enqueueModuleSyncEvent, enqueueOutboxEvent, consumeStockBatches, recordLocalSale,
+} from "./links.js";
 
 const nowIso = () => new Date().toISOString();
 const rid = (p) => `${p}_${crypto.randomUUID()}`;
@@ -171,11 +176,12 @@ export const MODULES = [
     fields: [
       { key: "name", label: "الاسم", type: "text", required: true },
       { key: "trigger_type", label: "الحدث", type: "select", options: ["pos.sale", "pos.return", "inventory.adjustment", "hr.payroll"] },
-      { key: "debit_account_id", label: "حساب مدين", type: "text" },
-      { key: "credit_account_id", label: "حساب دائن", type: "text" },
+      { key: "debit_account_id", label: "حساب مدين", type: "account" },
+      { key: "credit_account_id", label: "حساب دائن", type: "account" },
+      { key: "currency_code", label: "العملة (اختياري)" },
       { key: "is_active", label: "نشطة", type: "bool", default: true },
     ],
-    columns: ["name", "trigger_type", "debit_account_id", "credit_account_id", "is_active"],
+    columns: ["name", "trigger_type", "debit_account_id", "credit_account_id", "currency_code", "is_active"],
   },
 
   // ---------- CRM ----------
@@ -360,9 +366,10 @@ export const MODULES = [
       { key: "code", label: "الرمز", type: "text", required: true },
       { key: "channel", label: "القناة", type: "select", options: ["whatsapp", "email", "sms"], default: "whatsapp" },
       { key: "body", label: "النص", type: "textarea", required: true },
+      { key: "event_type", label: "نوع الحدث (اختياري)" },
       { key: "is_active", label: "نشطة", type: "bool", default: true },
     ],
-    columns: ["code", "channel", "body", "is_active"],
+    columns: ["code", "event_type", "channel", "body", "is_active"],
   },
   {
     id: "notifications.providers", group: "notifications", title: "مزودو الإرسال", table: "local_notification_providers",
@@ -497,7 +504,17 @@ export const ACTIONS = [
       { key: "period", label: "الفترة", type: "text", required: true },
       { key: "bonus", label: "مكافآت", type: "number", default: 0 },
       { key: "deduction", label: "استقطاعات", type: "number", default: 0 },
+      { key: "voucher_account_id", label: "حساب صرف الراتب (اختياري)", type: "account" },
       { key: "note", label: "ملاحظة", type: "text" },
+    ],
+  },
+  {
+    id: "crm.quote.to-sale", group: "crm", title: "تحويل عرض سعر لفاتورة",
+    fields: [
+      { key: "quote_id", label: "عرض السعر", type: "text", required: true },
+      { key: "variant_id", label: "الصنف", type: "variant", required: true },
+      { key: "qty", label: "الكمية", type: "number", default: 1, required: true },
+      { key: "unit_price", label: "سعر الوحدة", type: "number", default: 0 },
     ],
   },
 ];
@@ -528,6 +545,7 @@ export function ensureModuleSchema(db) {
     "alter table local_variants add column min_qty numeric default 0",
     "alter table local_variants add column max_qty numeric default 0",
     "alter table local_variants add column created_at text",
+    "alter table local_variants add column local_dirty integer default 0",
     "alter table local_stock add column local_dirty integer default 0",
   ]) { try { db.exec(sql); } catch {} }
 
@@ -535,12 +553,15 @@ export function ensureModuleSchema(db) {
     if (!mod.table || mod.id === "catalog.products") continue;
     const cols = [(mod.fields || []).map(colDef).join(", "), EXTRA_TABLE_COLS[mod.table]].filter(Boolean).join(", ");
     db.exec(`create table if not exists ${mod.table}(${BASE_COLS}, ${cols})`);
+    try { db.exec(`alter table ${mod.table} add column local_dirty integer default 0`); } catch {}
   }
   db.exec(`
     create index if not exists idx_stock_movements_at on local_stock_movements(occurred_at desc);
     create index if not exists idx_crm_contacts_name on local_crm_contacts(name);
     create index if not exists idx_hr_employees_name on local_hr_employees(full_name);
   `);
+  // Runs after all module tables exist so additive columns are applied on fresh DBs too.
+  ensureLinkSchema(db);
 }
 
 function tableOf(moduleId) {
@@ -641,10 +662,14 @@ export function createModuleRow(db, moduleId, body, actor, tenantId) {
   const keys = Object.keys(fields);
   const id = rid(mod.id.replace(/\W+/g, "_").slice(0, 24));
   const now = nowIso();
-  db.prepare(`insert into ${mod.table}(id,tenant_id,created_at,updated_at,${keys.join(",")}) values(${Array(keys.length + 4).fill("?").join(",")})`)
-    .run(id, tenantId, now, now, ...keys.map((k) => fields[k]));
-  logActivity(db, actor, `${mod.id}.created`, mod.table, id, { after: { id, ...fields } });
-  return { id, ...fields, created_at: now };
+  return transaction(db, () => {
+    db.prepare(`insert into ${mod.table}(id,tenant_id,created_at,updated_at,local_dirty,${keys.join(",")}) values(${Array(keys.length + 5).fill("?").join(",")})`)
+      .run(id, tenantId, now, now, 1, ...keys.map((k) => fields[k]));
+    const row = { id, tenant_id: tenantId, created_at: now, updated_at: now, local_dirty: 1, ...fields };
+    logActivity(db, actor, `${mod.id}.created`, mod.table, id, { after: { id, ...fields } });
+    enqueueModuleSyncEvent(db, { moduleId: mod.id, op: "upsert", row, tenantId });
+    return row;
+  });
 }
 
 export function updateModuleRow(db, moduleId, id, body, actor) {
@@ -658,10 +683,33 @@ export function updateModuleRow(db, moduleId, id, body, actor) {
   }
   const keys = Object.keys(fields);
   if (!keys.length) throw new CloudError("لا توجد حقول للتحديث", 400);
-  db.prepare(`update ${mod.table} set ${keys.map((k) => `${k}=?`).join(",")}, updated_at=? where id=?`)
-    .run(...keys.map((k) => fields[k]), nowIso(), id);
-  logActivity(db, actor, `${mod.id}.updated`, mod.table, id, { before, after: { id, ...fields } });
-  return { id, ...fields };
+  const updatedAt = nowIso();
+  return transaction(db, () => {
+    db.prepare(`update ${mod.table} set ${keys.map((k) => `${k}=?`).join(",")}, updated_at=?, local_dirty=1 where id=?`)
+      .run(...keys.map((k) => fields[k]), updatedAt, id);
+    const row = { ...before, ...fields, updated_at: updatedAt, local_dirty: 1 };
+    logActivity(db, actor, `${mod.id}.updated`, mod.table, id, { before, after: { id, ...fields } });
+    enqueueModuleSyncEvent(db, { moduleId: mod.id, op: "upsert", row });
+    // CRM quote status change creates a linked activity once.
+    if (mod.id === "crm.quotes" && ["sent", "accepted"].includes(fields.status) && fields.status !== before.status) {
+      const key = `crm.activity:${mod.table}:${id}:${fields.status}`;
+      try {
+        const exists = db.prepare("select id from local_posted_events where event_key=?").get(key);
+        if (!exists) {
+          db.prepare(`insert into local_posted_events(id,event_key,event_type,source_type,source_id,created_at) values(?,?,?,?,?,?)`)
+            .run(rid("posted"), key, "crm.quote.status", mod.table, id, nowIso());
+          db.prepare(`insert into local_crm_activities
+            (id,tenant_id,contact_id,kind,body,occurred_at,entity_type,entity_id,created_at,updated_at,local_dirty)
+            values(?,?,?,'quote',?,?,?,?,?,?,1)`)
+            .run(rid("act"), before.tenant_id, before.contact_id,
+              `عرض سعر ${before.no || id.slice(0, 8)}: ${fields.status}`, nowIso().slice(0, 10),
+              mod.table, id, nowIso(), nowIso());
+          logActivity(db, actor, "crm.quote.activity.created", "local_crm_activities", id, { quote_id: id, status: fields.status });
+        }
+      } catch {}
+    }
+    return row;
+  });
 }
 
 function stockRow(db, tenantId, warehouseId, variantId) {
@@ -680,6 +728,7 @@ function setLocalStock(db, tenantId, warehouseId, variantId, onHand, delta = nul
       values(?,?,?,?,?,?,?,?)`)
       .run(rid("mov"), tenantId, warehouseId, variantId,
         delta > 0 ? "in" : "out", Math.abs(Number(delta)), nowIso(), nowIso());
+    if (Number(delta) < 0) consumeStockBatches(db, { warehouseId, variantId, qty: Math.abs(Number(delta)) });
   }
 }
 
@@ -702,9 +751,23 @@ export function applyModuleAction(db, actionId, body, actor, tenantId) {
   for (const f of def.fields) b[f.key] = normalizeValue(f, body[f.key]);
   for (const f of def.fields) if (f.required && (b[f.key] === null || b[f.key] === "")) throw new CloudError(`حقل مطلوب: ${f.label}`, 400);
 
+  return transaction(db, () => executeModuleAction(db, actionId, b, actor, tenantId));
+}
+
+function executeModuleAction(db, actionId, b, actor, tenantId) {
   const currentStock = (wh, v) => Number(stockRow(db, tenantId, wh, v)?.on_hand_qty || 0);
   const whName = (id) => nameMap(db, "local_warehouses").get(id) || id;
   const vName = (id) => nameMap(db, "local_variants").get(id) || id;
+  const postInventoryCost = (movementId, delta) => {
+    const item = db.prepare("select cost from local_variants where id=?").get(b.variant_id);
+    if (!item || !Number(item.cost)) return;
+    postAccountingForEvent(db, actor, tenantId, {
+      triggerType: "inventory.adjustment", sourceType: "local_stock_movements", sourceId: movementId,
+      amount: Math.abs(num(delta)) * num(item.cost), currencyCode: qMeta(db, "currency_code"),
+      description: `تسوية مخزون: ${vName(b.variant_id)} (${whName(b.warehouse_id || b.from_warehouse_id)})`,
+    });
+  };
+  const qMeta = (db, key) => { try { return db.prepare("select value from meta where key=?").get(key)?.value || null; } catch { return null; } };
 
   if (actionId === "inventory.opening") {
     const diff = num(b.qty) - currentStock(b.warehouse_id, b.variant_id);
@@ -724,6 +787,7 @@ export function applyModuleAction(db, actionId, body, actor, tenantId) {
       warehouseId: b.warehouse_id, variantId: b.variant_id, movementType: "adjustment",
       qty: delta, note: b.note,
     });
+    postInventoryCost(movId, delta);
     return { ok: true, id: movId, on_hand_qty: next };
   }
   if (actionId === "inventory.transfer") {
@@ -755,7 +819,8 @@ export function applyModuleAction(db, actionId, body, actor, tenantId) {
       .run(id, tenantId, b.warehouse_id, b.variant_id, expected, counted, diff, b.note, nowIso(), nowIso());
     if (diff !== 0) {
       setLocalStock(db, tenantId, b.warehouse_id, b.variant_id, counted, diff);
-      addMovement(db, actor, tenantId, { warehouseId: b.warehouse_id, variantId: b.variant_id, movementType: "adjustment", qty: diff, referenceType: "local_inventory_counts", referenceId: id, note: b.note || "جرد" });
+      const movId = addMovement(db, actor, tenantId, { warehouseId: b.warehouse_id, variantId: b.variant_id, movementType: "adjustment", qty: diff, referenceType: "local_inventory_counts", referenceId: id, note: b.note || "جرد" });
+      postInventoryCost(movId, diff);
     }
     logActivity(db, actor, "inventory.count.approved", "local_inventory_counts", id, { expected, counted, diff });
     return { ok: true, id, expected, counted, diff };
@@ -819,16 +884,103 @@ export function applyModuleAction(db, actionId, body, actor, tenantId) {
   if (actionId === "hr.payroll") {
     const emp = db.prepare("select * from local_hr_employees where id=?").get(b.employee_id);
     if (!emp) throw new CloudError("الموظف غير موجود", 400);
+    const dup = db.prepare("select * from local_hr_payroll_runs where employee_id=? and period=? limit 1")
+      .get(b.employee_id, b.period);
+    if (dup) return { ok: true, id: dup.id, net: num(dup.net), duplicate: true };
     const base = num(emp.base_salary);
     const bonus = num(b.bonus);
     const deduction = num(b.deduction);
-    const net = base + bonus - deduction;
+    const currency = emp.currency_code || qMeta(db, "currency_code") || null;
     const id = rid("pay");
-    db.prepare(`insert into local_hr_payroll_runs(id,tenant_id,period,employee_id,base_salary,bonus,deduction,net,note,status,created_at,updated_at)
-      values(?,?,?,?,?,?,?,?,?,'recorded',?,?)`)
-      .run(id, tenantId, b.period, b.employee_id, base, bonus, deduction, net, b.note, nowIso(), nowIso());
-    logActivity(db, actor, "hr.payroll.recorded", "local_hr_payroll_runs", id, { employee_id: b.employee_id, period: b.period, net });
-    return { ok: true, id, net };
+    const beforeNet = base + bonus - deduction;
+    let remaining = Math.max(0, beforeNet);
+    let advancesTotal = 0;
+    const advanceDeductions = [];
+    const advances = db.prepare("select * from local_hr_advances where employee_id=? and status in ('pending','approved') order by created_at")
+      .all(b.employee_id);
+    for (const a of advances) {
+      if (remaining <= 0) break;
+      if (a.currency_code && currency && String(a.currency_code).toUpperCase() !== String(currency).toUpperCase()) continue;
+      const available = num(a.amount) - num(a.deducted_amount);
+      if (available <= 0) continue;
+      const take = Math.min(available, remaining);
+      const paid = num(a.deducted_amount) + take;
+      db.prepare("update local_hr_advances set deducted_amount=?, payroll_run_id=?, status=?, updated_at=? where id=?")
+        .run(paid, id, paid >= num(a.amount) ? "repaid" : a.status, nowIso(), a.id);
+      advancesTotal += take;
+      remaining -= take;
+      advanceDeductions.push({ advance_id: a.id, amount: take });
+    }
+    const net = Math.round((beforeNet - advancesTotal) * 100) / 100;
+    db.prepare(`insert into local_hr_payroll_runs
+      (id,tenant_id,period,employee_id,base_salary,bonus,deduction,net,note,status,currency_code,advances_total,created_at,updated_at)
+      values(?,?,?,?,?,?,?,?,?,'posted',?,?,?,?)`)
+      .run(id, tenantId, b.period, b.employee_id, base, bonus, deduction + advancesTotal, net,
+        b.note, currency, advancesTotal, nowIso(), nowIso());
+    const entries = postAccountingForEvent(db, actor, tenantId, {
+      triggerType: "hr.payroll", sourceType: "local_hr_payroll_runs", sourceId: id,
+      amount: net, currencyCode: currency,
+      description: `راتب ${emp.full_name} — ${b.period}`,
+    });
+    const journalEntryId = entries[0]?.id || null;
+    let voucherId = null;
+    if (b.voucher_account_id && net > 0) {
+      const acc = db.prepare("select id from local_accounts where id=? and is_active=1").get(b.voucher_account_id);
+      if (acc) {
+        voucherId = rid("voucher");
+        db.prepare(`insert into local_vouchers
+          (id,tenant_id,no,type,voucher_date,account_id,amount,description,currency_code,source_type,source_id,created_at,updated_at)
+          values(?,?,?,'payment',?,?,?,?,?,'local_hr_payroll_runs',?,?,?)`)
+          .run(voucherId, tenantId, nextNo("PAY"), nowIso().slice(0, 10), acc.id, net,
+            `صرف راتب ${emp.full_name} — ${b.period}`, currency, id, nowIso(), nowIso());
+        db.prepare("update local_accounts set balance=coalesce(balance,0)-?, updated_at=? where id=?").run(net, nowIso(), acc.id);
+      }
+    }
+    if (journalEntryId || voucherId) {
+      db.prepare("update local_hr_payroll_runs set journal_entry_id=?, voucher_id=?, updated_at=? where id=?")
+        .run(journalEntryId, voucherId, nowIso(), id);
+    }
+    enqueueOutboxEvent(db, {
+      id: `hr_payroll:${id}`, eventType: "hr.payroll.posted", entityId: id,
+      payload: { id, tenant_id: tenantId, employee_id: b.employee_id, period: b.period, net, advances_total: advancesTotal,
+        currency_code: currency, journal_entry_id: journalEntryId, voucher_id: voucherId, idempotency_key: id },
+    });
+    enqueueNotificationForEvent(db, {
+      eventType: "hr.payroll.posted", sourceType: "local_hr_payroll_runs", sourceId: id,
+      note: `تم إصدار راتب ${emp.full_name} عن ${b.period} بصافي ${net}`,
+    });
+    logActivity(db, actor, "hr.payroll.recorded", "local_hr_payroll_runs", id,
+      { employee_id: b.employee_id, period: b.period, net, advances_total: advancesTotal,
+        advance_deductions: advanceDeductions, journal_entry_id: journalEntryId, voucher_id: voucherId });
+    return { ok: true, id, net, advances_total: advancesTotal, journal_entry_id: journalEntryId, voucher_id: voucherId };
+  }
+  if (actionId === "crm.quote.to-sale") {
+    const quote = db.prepare("select * from local_crm_quotes where id=? or no=? limit 1").get(b.quote_id, b.quote_id);
+    if (!quote) throw new CloudError("عرض السعر غير موجود", 404);
+    if (quote.converted_sale_id) return { ok: true, sale_id: quote.converted_sale_id, duplicate: true };
+    if (quote.status !== "accepted") throw new CloudError("يجب قبول عرض السعر أولًا قبل تحويله لفاتورة", 400);
+    const variant = db.prepare("select * from local_variants where id=?").get(b.variant_id);
+    if (!variant) throw new CloudError("الصنف غير موجود", 400);
+    const currency = quote.currency_code || qMeta(db, "currency_code") || "SYP";
+    const price = num(b.unit_price) || num(quote.amount);
+    const sale = recordLocalSale(db, {
+      idempotency_key: `quote:${quote.id}`,
+      branch_id: qMeta(db, "branch_id"), warehouse_id: qMeta(db, "warehouse_id"),
+      currency_code: currency, exchange_rate: 1,
+      local_invoice_no: `Q-${quote.no || quote.id.slice(0, 8)}`,
+      note: `تحويل عرض سعر ${quote.no || quote.id.slice(0, 8)}`,
+      lines: [{ variant_id: variant.id, qty: num(b.qty) || 1, unit_price: price, discount_amount: 0, tax_amount: 0 }],
+      payments: [{ method_name: "cash", amount: (num(b.qty) || 1) * price, currency_code: currency }],
+    }, actor, tenantId);
+    db.prepare("update local_crm_quotes set converted_sale_id=?, converted_at=?, status='accepted', updated_at=?, local_dirty=1 where id=?")
+      .run(sale.id, nowIso(), nowIso(), quote.id);
+    db.prepare(`insert into local_crm_activities
+      (id,tenant_id,contact_id,kind,body,occurred_at,entity_type,entity_id,created_at,updated_at,local_dirty)
+      values(?,?,?,'quote',?,?,?,?,?,?,1)`)
+      .run(rid("act"), tenantId, quote.contact_id, `تحويل عرض السعر ${quote.no || quote.id.slice(0, 8)} إلى فاتورة ${sale.id.slice(0, 8)}`,
+        nowIso().slice(0, 10), "local_crm_quotes", quote.id, nowIso(), nowIso());
+    logActivity(db, actor, "crm.quote.converted", "local_crm_quotes", quote.id, { quote_id: quote.id, sale_id: sale.id, total: sale.total });
+    return { ok: true, sale_id: sale.id, total: sale.total, links: sale.links };
   }
   throw new CloudError("إجراء غير منفّذ", 501);
 }
@@ -854,7 +1006,7 @@ export function dashboardSummary(db) {
   let salesToday = 0;
   try { salesToday = db.prepare("select count(*) c from local_sales where created_at >= ?").get(today + "T00:00:00").c; } catch {}
   let outboxPending = 0;
-  try { outboxPending = db.prepare("select count(*) c from sync_outbox where status!='synced'").get().c; } catch {}
+  try { outboxPending = db.prepare("select count(*) c from sync_outbox where status in ('pending','error')").get().c; } catch {}
   let lowStock = [];
   try {
     lowStock = db.prepare(`select s.warehouse_id, s.variant_id, s.on_hand_qty, v.name, v.min_qty

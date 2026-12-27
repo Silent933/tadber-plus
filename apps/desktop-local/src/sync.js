@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { q, transaction } from "./db.js";
 import { authedFetch, CloudError } from "./cloud.js";
 import { logActivity, pushActivityToCloud } from "./audit.js";
+import { recordLocalSale, applyStockDelta, enqueueOutboxEvent } from "./links.js";
+import { pushModuleRow, canPushModule, detectCapabilities, moduleMapping } from "./cloud-sync.js";
 
 export function getSession(db) {
   const row = db.prepare("select * from session where id=1").get();
@@ -70,10 +72,7 @@ export function listOutbox(db, status) {
 }
 
 export function enqueueEvent(db, { id, eventType, entityId, payload }) {
-  const eventId = id || rid("evt");
-  db.prepare(`insert or ignore into sync_outbox(id,event_type,entity_id,payload_json,created_at,status) values(?,?,?,?,?, 'pending')`)
-    .run(eventId, eventType, entityId, JSON.stringify(payload ?? {}), nowIso());
-  return eventId;
+  return enqueueOutboxEvent(db, { id, eventType, entityId, payload });
 }
 
 function addConflict(db, { kind, refId, message, details }) {
@@ -82,18 +81,7 @@ function addConflict(db, { kind, refId, message, details }) {
 }
 
 function applyLocalStockDelta(db, tenantId, warehouseId, lines, sign) {
-  const get = db.prepare(`select on_hand_qty from local_stock where tenant_id=? and warehouse_id=? and variant_id=?`);
-  const up = db.prepare(`insert into local_stock(tenant_id,warehouse_id,variant_id,on_hand_qty,updated_at)
-    values(?,?,?,?,?) on conflict(tenant_id,warehouse_id,variant_id) do update set on_hand_qty=excluded.on_hand_qty, updated_at=excluded.updated_at`);
-  for (const line of lines) {
-    const qty = Number(line.qty || 0);
-    if (!line.variant_id || !qty) continue;
-    const row = get.get(tenantId, warehouseId, line.variant_id);
-    if (row == null) continue;
-    const next = Number(row.on_hand_qty) + sign * qty;
-    up.run(tenantId, warehouseId, line.variant_id, next, nowIso());
-    if (next < 0) addConflict(db, { kind: "negative_stock", refId: line.variant_id, message: "Local stock went negative (will be validated on sync)", details: { warehouse_id: warehouseId, variant_id: line.variant_id, on_hand: next } });
-  }
+  applyStockDelta(db, tenantId, warehouseId, lines, sign);
 }
 
 function resolveShiftId(db, shiftId) {
@@ -103,22 +91,8 @@ function resolveShiftId(db, shiftId) {
 }
 
 export function createLocalSale(db, payload, actor = null) {
-  const id = payload.idempotency_key || rid("sale");
-  const total = (payload.lines || []).reduce((s, l) => s + Number(l.qty || 0) * Number(l.unit_price || 0) - Number(l.discount_amount || 0) + Number(l.tax_amount || 0), 0);
-  const enriched = { ...payload, idempotency_key: id, local_total: total };
   const tenantId = payload.tenant_id ?? activeTenantId(db);
-  db.prepare(`insert into local_sales(id,tenant_id,branch_id,warehouse_id,shift_id,local_invoice_no,currency_code,exchange_rate,note,allow_negative,payload_json,status,created_at)
-    values(?,?,?,?,?,?,?,?,?,?,?, 'pending',?)`)
-    .run(id, tenantId, payload.branch_id ?? null, payload.warehouse_id ?? null, payload.shift_id ?? null,
-      payload.local_invoice_no ?? null, payload.currency_code ?? "USD", payload.exchange_rate ?? 1, payload.note ?? null,
-      payload.allow_negative ? 1 : 0, JSON.stringify(enriched), nowIso());
-  enqueueEvent(db, { id, eventType: "pos.invoice.created", entityId: id, payload: { ...enriched, tenant_id: tenantId } });
-  if (payload.warehouse_id) applyLocalStockDelta(db, tenantId, payload.warehouse_id, payload.lines || [], -1);
-  logActivity(db, actor, "pos.sale.created", "local_sales", id, {
-    total, currency_code: payload.currency_code || "USD", local_invoice_no: payload.local_invoice_no || null,
-    lines: (payload.lines || []).length, after: { local_total: total, status: "pending_local" },
-  });
-  return { id, status: "pending_local", total };
+  return transaction(db, () => recordLocalSale(db, payload, actor, tenantId));
 }
 
 export function openLocalShift(db, payload, actor = null) {
@@ -172,42 +146,60 @@ export function markEvents(db, ids, status, error) {
 }
 
 export function syncStatus(db) {
-  const pending = db.prepare(`select count(*) c from sync_outbox where status!='synced'`).get().c;
+  const pending = db.prepare(`select count(*) c from sync_outbox where status in ('pending','error')`).get().c;
   const errors = db.prepare(`select count(*) c from sync_outbox where status='error'`).get().c;
+  const localOnly = db.prepare(`select count(*) c from sync_outbox where status like 'skipped_%'`).get().c;
   const conflicts = db.prepare(`select count(*) c from conflicts where resolved_at is null`).get().c;
   const lastSync = q.getMeta(db, "last_sync_at");
   const lastPull = q.getMeta(db, "last_pull_at");
   const activeShiftId = q.getMeta(db, "active_shift_id") || null;
-  return { pending, errors, conflicts, lastSync, lastPull, activeShiftId };
+  return { pending, errors, localOnly, conflicts, lastSync, lastPull, activeShiftId };
 }
 
 export async function pullCatalog(cfg, db) {
   requireSession(db);
   const tenantId = activeTenantId(db);
   const since = q.getMeta(db, "catalog_cursor");
-  const base = `/rest/v1/product_variants?select=id,tenant_id,product_id,sku,barcode,base_unit_id,is_active,updated_at,products(name)&limit=2000&order=updated_at.asc`;
-  const path = since ? `${base}&updated_at=gt.${encodeURIComponent(since)}` : base;
-  const variants = await authedFetch(cfg, () => getSession(db), (s) => saveSession(db, s), path);
+  const attempt = async (cols) => {
+    const base = `/rest/v1/product_variants?select=${cols}&limit=2000&order=updated_at.asc`;
+    const path = since ? `${base}&updated_at=gt.${encodeURIComponent(since)}` : base;
+    return authedFetch(cfg, () => getSession(db), (s) => saveSession(db, s), path);
+  };
+  let variants = null;
+  for (const cols of [
+    "id,tenant_id,product_id,sku,barcode_primary,is_active,updated_at,products(name)",
+    "id,tenant_id,product_id,sku,barcode,is_active,updated_at,products(name)",
+    "id,tenant_id,product_id,sku,is_active,updated_at,products(name)",
+  ]) {
+    try { variants = await attempt(cols); break; } catch (e) {
+      if (e?.status === 401 || e?.status === 403) throw e;
+    }
+  }
   const list = Array.isArray(variants) ? variants : [];
   transaction(db, () => {
-    for (const v of list) upsertVariant(db, { ...v, name: v.products?.name ?? v.name ?? "", tenant_id: v.tenant_id || tenantId });
+    for (const v of list) upsertVariant(db, {
+      ...v,
+      name: v.products?.name ?? v.name_ar ?? v.name ?? "",
+      barcode: v.barcode_primary ?? v.barcode ?? null,
+      tenant_id: v.tenant_id || tenantId,
+    });
     const max = list.reduce((m, v) => (v.updated_at && v.updated_at > m ? v.updated_at : m), since || "");
     if (max) q.setMeta(db, "catalog_cursor", max);
     q.setMeta(db, "last_pull_at", nowIso());
   });
   try {
     const priceCursor = q.getMeta(db, "price_cursor");
-    const prices = await authedFetch(cfg, () => getSession(db), (s) => saveSession(db, s),
-      `/rest/v1/product_prices?select=variant_id,price,currency_code,updated_at&limit=5000&order=updated_at.asc${priceCursor ? `&updated_at=gt.${encodeURIComponent(priceCursor)}` : ""}`);
+    const pricePath = `/rest/v1/product_prices?select=variant_id,base_price,base_currency_code,updated_at&limit=5000&order=updated_at.asc${priceCursor ? `&updated_at=gt.${encodeURIComponent(priceCursor)}` : ""}`;
+    const prices = await authedFetch(cfg, () => getSession(db), (s) => saveSession(db, s), pricePath);
     if (Array.isArray(prices) && prices.length) {
       const upd = db.prepare(`update local_variants set price=?, currency_code=? where id=?`);
       transaction(db, () => {
-        for (const p of prices) upd.run(p.price, p.currency_code ?? null, p.variant_id);
+        for (const p of prices) upd.run(p.base_price ?? p.price ?? null, p.base_currency_code ?? p.currency_code ?? null, p.variant_id);
         const max = prices.reduce((m, p) => (p.updated_at && p.updated_at > m ? p.updated_at : m), priceCursor || "");
         if (max) q.setMeta(db, "price_cursor", max);
       });
     }
-  } catch { /* optional */ }
+  } catch { /* optional: past schemas may not have product_prices */ }
   return { pulled: list.length, cursor: q.getMeta(db, "catalog_cursor") };
 }
 
@@ -234,11 +226,12 @@ async function rpc(cfg, db, name, payload) {
 
 export async function pushOutbox(cfg, db) {
   const session = requireSession(db);
-  const pending = db.prepare(`select * from sync_outbox where status!='synced' order by created_at limit 100`).all();
+  const pending = db.prepare(`select * from sync_outbox where status in ('pending','error') order by created_at limit 100`).all();
   if (pending.length === 0) return { pushed: 0, results: [] };
   const events = pending.map((e) => ({ id: e.id, eventType: e.event_type, entityId: e.entity_id, payload: JSON.parse(e.payload_json || "{}") }));
   const results = [];
   const effectiveTenant = activeTenantId(db) || session.tenant_id;
+  let capabilities = null;
   for (const ev of events) {
     try {
       let res = null;
@@ -259,9 +252,31 @@ export async function pushOutbox(cfg, db) {
         db.prepare(`update local_shifts set synced_at=?, error=null where id=?`).run(nowIso(), ev.payload?.shift_id || ev.entityId);
       } else if (ev.eventType === "pos.return.created") {
         res = await rpc(cfg, db, "pos_create_return", { p: payload });
+      } else if (ev.eventType === "module.row.upsert") {
+        const moduleId = ev.payload?.moduleId;
+        if (!moduleId || !effectiveTenant) throw new CloudError("بيانات الوحدة أو المستأجر غير مكتملة", 400);
+        if (!capabilities) capabilities = await detectCapabilities(cfg, db);
+        if (!canPushModule(moduleId, capabilities)) {
+          const cap = (capabilities || []).find((c) => c.group === String(moduleId).split(".")[0]);
+          const reason = cap?.reason || "القسم السحابي غير متاح — يبقى محليًا بالكامل";
+          db.prepare(`update sync_outbox set status='skipped_local_only', last_error=?, last_attempt_at=? where id=?`).run(reason, nowIso(), ev.id);
+          results.push({ id: ev.id, status: "skipped_local_only", reason });
+          continue;
+        }
+        res = await pushModuleRow(cfg, db, { moduleId, row: ev.payload.row, tenantId: effectiveTenant });
+        const localTable = moduleMapping(moduleId)?.localTable;
+        if (localTable && ev.payload?.row?.id) {
+          try { db.prepare(`update ${localTable} set local_dirty=0 where id=?`).run(ev.payload.row.id); } catch {}
+        }
+      } else if (ev.eventType === "hr.payroll.posted") {
+        const reason = "حدث راتب محلي (لا يوجد RPC سحابي مطابق بعد — البيانات محفوظة محليًا)";
+        db.prepare(`update sync_outbox set status='skipped_local_only', last_error=?, last_attempt_at=? where id=?`).run(reason, nowIso(), ev.id);
+        results.push({ id: ev.id, status: "skipped_local_only", reason });
+        continue;
       } else {
-        db.prepare(`update sync_outbox set status='synced', last_error='skipped_unknown_type', last_attempt_at=? where id=?`).run(nowIso(), ev.id);
-        results.push({ id: ev.id, status: "skipped_unknown_type" });
+        const reason = "نوع حدث غير مدعوم سحابيًا (يبقى محفوظًا محليًا)";
+        db.prepare(`update sync_outbox set status='skipped_unknown_type', last_error=?, last_attempt_at=? where id=?`).run(reason, nowIso(), ev.id);
+        results.push({ id: ev.id, status: "skipped_unknown_type", reason });
         continue;
       }
       db.prepare(`update sync_outbox set status='synced', last_error=null, last_attempt_at=? where id=?`).run(nowIso(), ev.id);
@@ -272,9 +287,18 @@ export async function pushOutbox(cfg, db) {
         db.prepare(`update sync_outbox set status='synced', last_error=null, last_attempt_at=? where id=?`).run(nowIso(), ev.id);
         db.prepare(`update local_sales set status='synced', synced_at=?, error=null where id=?`).run(nowIso(), ev.id);
         results.push({ id: ev.id, status: "synced_duplicate" });
+      } else if (/لا يوجد ربط سحابي آمن/.test(msg)) {
+        db.prepare(`update sync_outbox set status='skipped_local_only', last_error=?, last_attempt_at=? where id=?`).run(msg, nowIso(), ev.id);
+        results.push({ id: ev.id, status: "skipped_local_only", reason: msg });
       } else {
         markEvents(db, [ev.id], "error", msg);
-        addConflict(db, { kind: "sync_error", refId: ev.id, message: msg, details: { eventType: ev.eventType, entityId: ev.entityId } });
+        const conflictKey = `sync_error:${ev.eventType}:${ev.payload?.moduleId || "core"}`;
+        const seen = db.prepare("select id from local_posted_events where event_key=?").get(conflictKey);
+        if (!seen) {
+          db.prepare(`insert into local_posted_events(id,event_key,event_type,source_type,source_id,created_at) values(?,?,?,?,?,?)`)
+            .run(rid("posted"), conflictKey, "sync_error", ev.eventType, ev.payload?.moduleId || null, nowIso());
+          addConflict(db, { kind: "sync_error", refId: ev.id, message: msg, details: { eventType: ev.eventType, moduleId: ev.payload?.moduleId || null, entityId: ev.entityId } });
+        }
         results.push({ id: ev.id, status: "error", error: msg });
       }
     }

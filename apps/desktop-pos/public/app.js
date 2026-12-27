@@ -9,6 +9,7 @@ let config = {};
 let bizType = "cosmetics";
 let extraRows = [];
 let wizardOverride = null;
+let saleIdem = null;
 
 async function api(path, opts = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -25,6 +26,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
+function uid() { return window.crypto?.randomUUID ? window.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 function money(n) { return Number(n || 0).toFixed(2); }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function setMsg(id, text, ok) { const el = $(id); if (!el) return; el.textContent = text || ""; el.className = "msg " + (ok == null ? "" : ok ? "ok" : "err"); }
@@ -288,10 +290,12 @@ async function enterApp() {
   $("statusLine").textContent = `مرحبًا ${currentUser.name} • يعمل محليًا على هذا الجهاز • ${me.cloud?.signedIn ? "السحابة متصلة" : "السحابة غير متصلة (أوفلاين)"}`;
   $("sideTenant").textContent = `مرحبًا ${currentUser.name} • تشغيل محلي`;
   $("cur").textContent = (config.currency_code || "SYP");
+  refreshShiftInfo(me.activeShiftId);
   await loadSettings();
   await doSearch();
   await refreshSync();
   await window.TadberModules?.init();
+  refreshLinkIndicators();
 }
 
 function renderActivationInfo(a, policyUrl) {
@@ -333,15 +337,41 @@ async function loadSettings() {
   } catch {}
 }
 
-async function refreshSync() {
-  if (!currentUser || currentUser.role !== "manager") return;
+function refreshShiftInfo(activeShiftId) {
+  $("shiftInfo").textContent = activeShiftId
+    ? `وردية مفتوحة: ${String(activeShiftId).slice(0, 8)}`
+    : "لا توجد وردية مفتوحة محليًا.";
+}
+
+function refreshLinkIndicators() {
+  if (!$("posLinkBadge")) return;
+  $("posLinkBadge").textContent = "الربط المحلي: مخزون + قيد تلقائي + إشعارات (حسب القواعد النشطة)";
+}
+
+const OUTBOX_LABELS = {
+  pending: "بانتظار المزامنة", synced: "متزامن", synced_duplicate: "متزامن (مكرر)",
+  error: "خطأ", skipped_unknown_type: "محلي فقط (نوع غير مدعوم سحابيًا)",
+  skipped_local_only: "محلي فقط (لا يوجد ربط سحابي مطابق)",
+};
+const CAP_STATE_LABELS = {
+  available: "متاحة سحابيًا", local_only: "محلي فقط — الجدول غير مطبّق",
+  unauthorized: "محلي فقط — صلاحية السحابة غير كافية",
+  offline: "تعذّر فحص السحابة", not_configured: "محلي فقط — لم تُضبط السحابة",
+  not_signed_in: "محلي فقط — لم يُسجّل مدير سحابي",
+};
+
+async function refreshSync({ refreshCaps = false } = {}) {
+  if (!currentUser || currentUser.role !== "manager") {
+    $("syncBadge").textContent = "محلي فقط";
+    return;
+  }
   try {
     const s = await api("/api/sync/status");
-    $("syncBadge").textContent = navigator.onLine ? `معلّق: ${s.pending} | تعارض: ${s.conflicts}` : `أوفلاين | معلّق: ${s.pending}`;
-    $("syncInfo").textContent = `آخر سحب: ${s.lastPull || "—"} | آخر مزامنة: ${s.lastSync || "—"} | أخطاء: ${s.errors} | معلّق: ${s.pending} | تعارضات: ${s.conflicts}`;
-    $("shiftInfo").textContent = s.activeShiftId ? `وردية مفتوحة: ${String(s.activeShiftId).slice(0, 8)}` : "لا توجد وردية مفتوحة محليًا.";
+    $("syncBadge").textContent = `معلّق: ${s.pending} | محلي فقط: ${s.localOnly || 0} | تعارض: ${s.conflicts}`;
+    $("syncInfo").textContent = `آخر سحب: ${s.lastPull || "—"} | آخر مزامنة: ${s.lastSync || "—"} | أخطاء: ${s.errors} | معلّق: ${s.pending} | محلي فقط: ${s.localOnly || 0} | تعارضات: ${s.conflicts}`;
+    refreshShiftInfo(s.activeShiftId);
     const out = await api("/api/sync/outbox");
-    $("outbox").innerHTML = (out.items || []).slice(0, 20).map((e) => `<div class="item"><div><div class="name">${esc(e.event_type)}</div><div class="meta">${esc(String(e.id).slice(0, 8))} — ${esc(e.created_at)}</div></div><div class="meta">${esc(e.status)}${e.last_error ? ` — ${esc(e.last_error)}` : ""}</div></div>`).join("") || '<div class="muted small">لا توجد أحداث.</div>';
+    $("outbox").innerHTML = (out.items || []).slice(0, 20).map((e) => `<div class="item"><div><div class="name">${esc(e.event_type)}</div><div class="meta">${esc(String(e.id).slice(0, 8))} — ${esc(e.created_at)}</div></div><div class="log-details" title="${esc(e.last_error || "")}">${esc(OUTBOX_LABELS[e.status] || e.status)}${e.last_error ? ` — ${esc(e.last_error)}` : ""}</div></div>`).join("") || '<div class="muted small">لا توجد أحداث.</div>';
     const conf = await api("/api/conflicts");
     $("conflicts").innerHTML = (conf.items || []).slice(0, 30).map((c) => `<div class="item"><div><div class="name">${esc(c.kind)}</div><div class="meta">${esc(c.message)}</div></div><div>${c.resolved_at ? '<span class="meta">تمت المعالجة</span>' : `<button class="ghost" data-resolve="${esc(c.id)}">تجاوز</button>`}</div></div>`).join("") || '<div class="muted small">لا توجد تعارضات.</div>';
     $("conflicts").querySelectorAll("[data-resolve]").forEach((b) => b.addEventListener("click", async () => {
@@ -350,8 +380,14 @@ async function refreshSync() {
     }));
     const cs = await api("/api/cloud/session");
     $("cloudStatus").textContent = cs.signedIn ? `متصل بـ ${cs.email}` : "غير متصل بالسحابة — البيع يعمل محليًا.";
+    $("sideCloudHint").textContent = cs.signedIn ? "السحابة متصلة (مزامنة اختيارية)" : "محلي فقط";
+    try {
+      const caps = await api("/api/sync/capabilities" + (refreshCaps ? "?refresh=1" : ""));
+      $("cloudCaps").innerHTML = (caps.items || []).map((c) => `<div class="item"><div class="name">${esc(c.label)}</div><div class="log-details" title="${esc(c.reason)}">${esc(CAP_STATE_LABELS[c.state] || c.state)} — ${esc(c.reason)}</div></div>`).join("");
+    } catch (e) { $("cloudCaps").textContent = "تعذّر فحص توفر السحابة: " + e.message; }
     window.TadberModules?.refreshSummary().catch(() => {});
-  } catch {}
+    refreshLinkIndicators();
+  } catch (e) { setMsg("syncMsg", "تعذّر تحديث حالة المزامنة: " + e.message, false); }
 }
 
 function actionLabel(action) {
@@ -385,7 +421,7 @@ async function loadAudit() {
         <div class="log-cell log-details" data-label="التفاصيل">${esc(details)}</div>
       </div>`;
     }).join("") || '<div class="muted small" style="padding:10px">لا توجد عمليات مسجلة.</div>';
-  } catch (e) { setMsg("settingsMsg", e.message, false); }
+  } catch (e) { setMsg("auditMsg", e.message, false); }
 }
 
 async function loadUsers() {
@@ -459,10 +495,16 @@ async function saveSale() {
     payments: [{ method_name: $("payMethod").value.trim() || "cash", amount: Number($("payAmount").value || total), currency_code: config.currency_code || "SYP" }],
   };
   try {
+    if (!saleIdem) saleIdem = `sale_${uid()}`;
+    payload.idempotency_key = saleIdem;
     const r = await api("/api/sales", { method: "POST", body: payload });
     lastReceipt = { ...payload, id: r.id, total };
-    setMsg("saleMsg", `حفظها ${r.actor?.name || currentUser.name} محليًا • رقم: ${r.id.slice(0, 8)}`, true);
-    cart = []; $("note").value = ""; renderCart(); await refreshSync(); await loadAudit();
+    const linked = [];
+    if (r.links?.journalEntries?.length) linked.push("قيد تلقائي");
+    if (r.links?.notifications?.length) linked.push("إشعار");
+    setMsg("saleMsg", `حفظها ${r.actor?.name || currentUser.name} محليًا • رقم: ${r.id.slice(0, 8)}${linked.length ? " • " + linked.join(" + ") : ""}`, true);
+    cart = []; saleIdem = null; $("note").value = ""; renderCart();
+    await refreshSync(); await loadAudit();
     window.TadberModules?.refreshSummary().catch(() => {});
   } catch (e) { setMsg("saleMsg", e.message, false); }
 }
@@ -554,25 +596,30 @@ $("btnCloudLogout").onclick = async () => {
   catch (e) { setMsg("cloudMsg", e.message, false); }
 };
 $("btnSync").onclick = async () => {
-  setMsg("cloudMsg", "جارٍ المزامنة...", null);
+  setMsg("syncMsg", "جارٍ المزامنة...", null);
   try {
     const r = await api("/api/sync/run", { method: "POST", body: { warehouse_id: config.warehouse_id || "" } });
-    setMsg("cloudMsg", `تمت المزامنة: ${JSON.stringify(r.pushed)}`, true);
-    await refreshSync(); await loadAudit();
-  } catch (e) { setMsg("cloudMsg", "فشل المزامنة: " + e.message, false); }
+    const failed = (r.pushed?.results || []).filter((x) => x.status === "error");
+    const msg = `المزامنة: ${r.pushed?.pushed ?? 0} حدث | سحب الكتالوج: ${r.catalog?.pulled ?? (r.catalog?.error ? "تعذّر" : 0)} | أخطاء: ${failed.length}`;
+    setMsg("syncMsg", msg + (failed.length ? " — راجع Outbox والتعارضات" : ""), !failed.length);
+    await refreshSync({ refreshCaps: true }); await loadAudit();
+  } catch (e) { setMsg("syncMsg", "فشل المزامنة: " + e.message, false); }
 };
 $("btnSyncLogs").onclick = async () => {
-  try { const r = await api("/api/sync/push-logs", { method: "POST" }); setMsg("cloudMsg", `سجل العمليات: ${JSON.stringify(r)}`, true); }
-  catch (e) { setMsg("cloudMsg", e.message, false); }
+  try { const r = await api("/api/sync/push-logs", { method: "POST" }); setMsg("syncMsg", `سجل العمليات: ${JSON.stringify(r)}`, true); await refreshSync(); await loadAudit(); }
+  catch (e) { setMsg("syncMsg", e.message, false); }
 };
 $("btnPullCatalog").onclick = async () => {
-  setMsg("cloudMsg", "جارٍ سحب الكتالوج من السحابة...", null);
+  setMsg("syncMsg", "جارٍ سحب الكتالوج من السحابة...", null);
   try {
     const r = await api("/api/sync/pull-catalog", { method: "POST" });
-    setMsg("cloudMsg", `تم سحب الكتالوج: ${JSON.stringify(r)}`, true);
+    setMsg("syncMsg", `تم سحب الكتالوج: ${r.pulled} صنف`, true);
     await refreshSync(); await loadAudit(); await window.TadberModules?.refresh();
-  } catch (e) { setMsg("cloudMsg", e.message, false); }
+  } catch (e) { setMsg("syncMsg", e.message, false); }
 };
+$("btnPosToStock").onclick = () => { location.hash = "#module/inventory.stock"; };
+$("btnPosToJournals").onclick = () => { location.hash = "#module/accounting.journals"; };
+$("btnPosToNotif").onclick = () => { location.hash = "#module/notifications.jobs"; };
 $("btnApplyCommand").onclick = async () => {
   try {
     const command = $("licenseCommand").value.trim();
@@ -580,14 +627,14 @@ $("btnApplyCommand").onclick = async () => {
     const r = await api("/api/activation/command", { method: "POST", body: { command } });
     $("licenseCommand").value = "";
     setMsg("licenseMsg", `تم تطبيق الأمر (${r.cmd}) بنجاح ✅`, true);
-    await loadSettings(); await loadAudit();
+    await loadSettings(); await loadAudit(); await refreshSync(); await window.TadberModules?.refresh();
   } catch (e) { setMsg("licenseMsg", e.message, false); }
 };
 $("btnCheckPolicy").onclick = async () => {
   try {
     const r = await api("/api/activation/policy/check", { method: "POST" });
     setMsg("licenseMsg", r.skipped ? "لا يوجد رابط سياسة سحابية مضبوط (TADBER_LICENSE_POLICY_URL)." : `تم فحص السياسة: ${r.action || (r.applied ? "applied" : "no-change")}`, true);
-    await loadSettings(); await loadAudit();
+    await loadSettings(); await loadAudit(); await refreshSync(); await window.TadberModules?.refresh();
   } catch (e) { setMsg("licenseMsg", e.message, false); }
 };
 $("setTaxEnabled").onchange = syncTaxUI;

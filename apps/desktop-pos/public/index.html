@@ -29,6 +29,7 @@
       </div>
       <nav id="sideNav" class="side-nav"></nav>
       <div class="side-foot">
+        <div id="sideCloudHint" class="muted small manager-only" hidden>محلي فقط</div>
         <button id="btnLogout" class="side-btn" type="button">تسجيل الخروج</button>
       </div>
     </aside>
@@ -75,7 +76,13 @@
         <section id="view-pos" class="view" hidden>
           <div class="view-head">
             <h2>نقطة البيع (POS)</h2>
+            <span id="posLinkBadge" class="badge" aria-live="polite" title="يُحدَّث المخزون والقيد المحاسبي وطابور الإشعارات محليًا حسب القواعد النشطة">الربط: مخزون + قيد تلقائي + إشعارات</span>
             <span class="muted small">الحفظ محليًا فورًا، والمزامنة اختيارية عند الاتصال</span>
+          </div>
+          <div class="row">
+            <button id="btnPosToStock" class="ghost" type="button">أرصدة المخزون</button>
+            <button id="btnPosToJournals" class="ghost manager-only" type="button">القيود اليومية</button>
+            <button id="btnPosToNotif" class="ghost manager-only" type="button">طابور الإشعارات</button>
           </div>
           <div class="grid2">
             <section class="panel printable">
@@ -185,7 +192,7 @@
             <p class="muted small">إدخال بيانات Supabase Auth للمدير فقط. لا تُحفظ كلمة المرور في قاعدة البيانات المحلية. التشغيل اليومي لا يحتاج السحابة.</p>
             <div class="row">
               <label>إيميل Supabase<input id="cloudEmail" type="email" dir="ltr" /></label>
-              <label>كلمة المرور<input id="cloudPassword" type="password" /></label>
+              <label>كلمة المرور<input id="cloudPassword" type="password" dir="ltr" /></label>
               <button id="btnCloudLogin" class="ghost">ربط / تسجيل دخول سحابي</button>
               <button id="btnCloudLogout" class="ghost">فصل السحابة</button>
             </div>
@@ -207,6 +214,9 @@
               <button id="btnSyncLogs" class="ghost">إرسال سجل العمليات للسحابة</button>
               <button id="btnPullCatalog" class="ghost">سحب الكتالوج</button>
             </div>
+            <div id="syncMsg" class="msg"></div>
+            <h3>توفر المزامنة حسب القسم</h3>
+            <div id="cloudCaps" class="list small"></div>
             <h3>Outbox</h3>
             <div id="outbox" class="list small"></div>
             <h3>تعارضات</h3>
@@ -223,7 +233,7 @@
           <div class="panel">
             <p class="muted small">إنشاء حساب مدير أو كاشير. تُحفظ كلمات المرور مُشفّرة محليًا (scrypt) ولا تُعرض.</p>
             <div class="row">
-              <label>اسم المستخدم / الإيميل<input id="newUser" /></label>
+              <label>اسم المستخدم / الإيميل<input id="newUser" dir="ltr" /></label>
               <label>الاسم الظاهر في السجل<input id="newUserName" /></label>
               <label>كلمة المرور<input id="newUserPass" type="password" /></label>
               <label>الدور<select id="newUserRole"><option value="cashier">كاشير</option><option value="manager">مدير</option></select></label>
@@ -248,6 +258,7 @@
               <button id="btnLogFilter" class="ghost">تصفية</button>
               <a id="btnLogExport" class="ghost link-btn" href="/api/audit/export" download>تصدير CSV</a>
             </div>
+            <div id="auditMsg" class="msg"></div>
             <div class="log-wrap">
               <div class="log-head"><span>الوقت</span><span>المستخدم</span><span>الدور</span><span>العملية</span><span>التفاصيل</span></div>
               <div id="auditLog" class="log-body"></div>
