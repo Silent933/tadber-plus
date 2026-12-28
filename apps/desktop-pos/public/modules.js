@@ -11,9 +11,11 @@ const GROUP_TITLES = {
 const CORE_NAV = [
   { id: "dashboard", label: "لوحة التحكم" },
   { id: "pos", label: "نقطة البيع (POS)" },
+  { id: "reports", label: "التقارير" },
 ];
 const MANAGER_NAV = [
   { id: "settings", label: "الإعدادات والترخيص" },
+  { id: "store", label: "المتجر/طلبات الويب" },
   { id: "sync", label: "المزامنة والسحابة" },
   { id: "users", label: "الحسابات المحلية" },
   { id: "audit", label: "سجل العمليات (LOG)" },
@@ -60,6 +62,16 @@ function fmtVal(v, key) {
   return String(v);
 }
 function moduleById(id) { return (moduleMeta?.modules || []).find((m) => m.id === id); }
+function featureEnabled(name) {
+  const f = currentState?.activation?.features;
+  if (!f || typeof f !== "object") return true;
+  return f[name] === true;
+}
+function viewAllowed(id) {
+  if (id === "reports") return featureEnabled("reports");
+  if (id === "sync") return featureEnabled("cloud_sync");
+  return true;
+}
 
 async function loadModuleMeta() {
   moduleMeta = await api("/api/modules/meta");
@@ -73,7 +85,7 @@ function navLink(id, label, kind = "view") {
 }
 
 function renderSidebar() {
-  const groups = [{ title: "الرئيسية", items: CORE_NAV.map((x) => navLink(x.id, x.label)) }];
+  const groups = [{ title: "الرئيسية", items: CORE_NAV.filter((x) => viewAllowed(x.id)).map((x) => navLink(x.id, x.label)) }];
   const byGroup = new Map();
   for (const mod of moduleMeta.modules || []) {
     if (!byGroup.has(mod.group)) byGroup.set(mod.group, []);
@@ -81,7 +93,7 @@ function renderSidebar() {
   }
   for (const [g, items] of byGroup) groups.push({ title: GROUP_TITLES[g] || g, items });
   if (currentUser?.role === "manager") {
-    groups.push({ title: "الإدارة والتدقيق", items: MANAGER_NAV.map((x) => navLink(x.id, x.label)) });
+    groups.push({ title: "الإدارة والتدقيق", items: MANAGER_NAV.filter((x) => viewAllowed(x.id)).map((x) => navLink(x.id, x.label)) });
   }
   $("sideNav").innerHTML = groups.map((g) => `<div class="side-group-wrap">
     <p class="side-group-title">${esc(g.title)}</p>
@@ -112,19 +124,21 @@ async function navigateFromHash() {
     const id = decodeURIComponent(raw.slice("module/".length));
     if (moduleById(id)) { await showModuleView(id); return; }
   }
-  if (["dashboard", "pos", "settings", "sync", "users", "audit"].includes(raw)) {
+  const managerViews = new Set(["settings", "sync", "users", "audit", "store"]);
+  if (["dashboard", "pos", "reports", "settings", "sync", "users", "audit", "store"].includes(raw)) {
+    if (!viewAllowed(raw) || (managerViews.has(raw) && currentUser?.role !== "manager")) { await showView("dashboard"); return; }
     await showView(raw); return;
   }
   await showView("dashboard");
 }
 
 async function showView(id) {
-  if (MANAGER_NAV.some((x) => x.id === id) && currentUser?.role !== "manager") id = "dashboard";
+  if (!viewAllowed(id) || (MANAGER_NAV.some((x) => x.id === id) && currentUser?.role !== "manager")) id = "dashboard";
   activeView = id;
   activeModuleId = null;
   allViews().forEach((v) => { v.hidden = v.id !== "view-" + id; });
   setActiveNav(id);
-  const names = { dashboard: "لوحة التحكم", pos: "نقطة البيع (POS)", settings: "الإعدادات والترخيص", sync: "المزامنة والسحابة", users: "الحسابات المحلية", audit: "سجل العمليات (LOG)" };
+  const names = { dashboard: "لوحة التحكم", pos: "نقطة البيع (POS)", reports: "التقارير", store: "المتجر/طلبات الويب", settings: "الإعدادات والترخيص", sync: "المزامنة والسحابة", users: "الحسابات المحلية", audit: "سجل العمليات (LOG)" };
   $("breadcrumb").textContent = names[id] || "تَدبير";
   $("sidebar").classList.remove("open");
   if (id === "dashboard") { await loadModuleMeta(); renderDashboard(); }
@@ -133,6 +147,8 @@ async function showView(id) {
   if (id === "users") await loadUsers();
   if (id === "sync") await refreshSync();
   if (id === "settings") await loadSettings();
+  if (id === "reports") await loadReports();
+  if (id === "store") await loadStoreView();
 }
 
 async function showModuleView(id) {
@@ -286,9 +302,168 @@ function renderDashboard() {
   $("dashStatus").textContent = `آخر حالة مزامنة: ${$("syncBadge")?.textContent || "جاهز"} • "${currentUser?.name || ""}" (${currentUser?.role === "manager" ? "مدير" : "كاشير"})`;
 }
 
+
+function fmtMoney(v){ const n=Number(v||0); return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function repBarRows(items, valueKey='value', labelKey='key', money=true){
+  const max = Math.max(1, ...items.map(x=>Number(x[valueKey]||0)));
+  return items.length ? items.map(x=>{
+    const v=Number(x[valueKey]||0); const pct=Math.round((v/max)*100);
+    return `<div class="item" style="align-items:center"><div style="flex:1"><div class="name">${esc(x[labelKey] ?? x.name ?? '')}</div><div style="background:#eef2f7;border-radius:999px;height:8px;margin-top:6px;overflow:hidden"><div style="width:${pct}%;height:8px;background:#0b6bcb"></div></div></div><div class="meta" style="min-width:90px;text-align:left">${money?fmtMoney(v):esc(v)}</div></div>`;
+  }).join('') : '<div class="muted small">لا توجد بيانات ضمن الفترة.</div>';
+}
+
+async function loadReports(){
+  const from = $("repFrom")?.value || '';
+  const to = $("repTo")?.value || '';
+  try{
+    const r = await api('/api/reports/summary?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
+    window.__lastReport = r;
+    const k = r.kpis || {};
+    const cards = [
+      ['إجمالي المبيعات', fmtMoney(k.gross_sales||0) + ' ' + (r.currency_code||'')],
+      ['عدد الفواتير', k.sales_count||0],
+      ['متوسط الفاتورة', fmtMoney(k.avg_ticket||0)],
+      ['المحصل', fmtMoney(k.paid_sales||0)],
+      ['الخصومات', fmtMoney(k.discounts||0)],
+      ['الضريبة', fmtMoney(k.tax||0)],
+      ['الربح الإجمالي', fmtMoney(k.gross_profit||0)],
+      ['قيمة المخزون (بيع)', fmtMoney(k.stock_value_sell||0)],
+      ['نواقص المخزون', k.low_stock_count||0],
+    ];
+    if(!r.limited){
+      cards.push(['قيمة المخزون (تكلفة)', fmtMoney(k.stock_value_cost||0)]);
+      cards.push(['صافي الحركة النقدية', fmtMoney(k.net_cash_flow||0)]);
+      cards.push(['مقبوضات', fmtMoney(k.receipts||0)]);
+      cards.push(['مدفوعات', fmtMoney(k.payments||0)]);
+      cards.push(['العملاء (CRM)', k.contacts||0]);
+      cards.push(['عروض الأسعار المقبولة', (k.quotes_accepted||0)+' / '+(k.quotes||0)]);
+      cards.push(['الموظفون النشطون', k.employees_active||0]);
+      cards.push(['إجمالي الرواتب', fmtMoney(k.payroll_total||0)]);
+      cards.push(['إشعارات/Outbox معلّق', (k.notifications||0)+' / '+(k.outbox_pending||0)]);
+    }
+    $("repKpis").innerHTML = cards.map(([cap,val])=>`<div class="card"><div class="val">${esc(val)}</div><div class="cap">${esc(cap)}</div></div>`).join('');
+
+    $("repSalesByDay").innerHTML = repBarRows(r.charts?.sales_by_day||[], 'value','key', true);
+    $("repTopProducts").innerHTML = repBarRows((r.charts?.top_products||[]).map(x=>({key:x.name||x.key, value:x.total, qty:x.qty})), 'value','key', true);
+    $("repPayMix").innerHTML = repBarRows(r.charts?.payment_mix||[], 'value','key', true);
+
+    const low = r.tables?.low_stock||[];
+    $("repLowStock").innerHTML = low.length ? low.map(x=>`<div class="item"><div><div class="name">${esc(x.name)}</div><div class="meta">${esc(x.warehouse||'')} ${x.sku?('| '+esc(x.sku)) : ''}</div></div><div class="meta">${esc(x.on_hand_qty)} / حد ${esc(x.min_qty)}</div></div>`).join('') : '<div class="muted small">لا توجد نواقص.</div>';
+
+    const sales = r.tables?.recent_sales||[];
+    $("repRecentSales").innerHTML = sales.length ? sales.map(x=>`<div class="item"><div><div class="name">${esc(x.local_invoice_no||x.id)}</div><div class="meta">${esc(x.day||'')} — ${esc(x.lines||0)} سطر</div></div><div class="meta">${fmtMoney(x.total)} ${esc(x.currency_code||'')}</div></div>`).join('') : '<div class="muted small">لا توجد مبيعات بالفترة.</div>';
+
+    const ops = [];
+    ops.push(['المبيعات (كل الوقت)', fmtMoney(k.all_time_sales||0)+' '+(r.currency_code||'')]);
+    ops.push(['المرتجعات (عدد)', k.returns_count||0]);
+    ops.push(['حالة الاتساق', r.consistency?.ok ? 'سليم ✓' : 'يوجد تحذير']);
+    if(!r.limited){
+      ops.push(['قيود (مدين/دائن)', fmtMoney(k.journal_debit||0)+' / '+fmtMoney(k.journal_credit||0)]);
+      ops.push(['الأخطاء المعلقة بالمزامنة', k.outbox_error||0]);
+      ops.push(['عدد الإشعارات', k.notifications||0]);
+    }
+    $("repOps").innerHTML = ops.map(([a,b])=>`<div class="item"><div class="name">${esc(a)}</div><div class="meta">${esc(b)}</div></div>`).join('');
+    $("repOps").innerHTML += '<div class="row" style="margin-top:8px">'
+      + '<button class="ghost" type="button" data-go="module/accounting.journals">القيود</button>'
+      + '<button class="ghost" type="button" data-go="module/inventory.stock">المخزون</button>'
+      + '<button class="ghost" type="button" data-go="module/crm.quotes">عروض الأسعار</button>'
+      + '<button class="ghost" type="button" data-go="module/hr.payroll">الرواتب</button>'
+      + '</div>';
+    $("repOps").querySelectorAll('[data-go]').forEach(b=> b.onclick=()=>{ location.hash = '#'+b.getAttribute('data-go'); });
+
+    const checks = r.consistency?.checks||[];
+    const checksEl = $("repChecks");
+    if(checksEl) checksEl.innerHTML = checks.length ? checks.map(c=>`<div class="item"><div><div class="name">${esc(c.id)}</div><div class="meta">${esc(c.detail||'')}</div></div><span class="badge ${c.ok?'ok':'warn'}">${c.ok?'OK':'CHECK'}</span></div>`).join('') : '<div class="muted small">لا توجد فحوصات.</div>';
+    const badge = $("repConsistency");
+    if(badge){ badge.textContent = r.consistency?.ok ? 'اتساق: سليم' : 'اتساق: تحقق'; badge.className = 'badge ' + (r.consistency?.ok ? 'ok':'warn'); }
+
+    setMsg('repMsg', 'تم تحديث التقارير محلياً ('+esc(r.range?.from||'')+' → '+esc(r.range?.to||'')+'). مصدر البيانات: المبيعات/المخزون/المحاسبة/CRM/HR المحلية.', true);
+  } catch(e){
+    setMsg('repMsg', e.message || 'تعذر تحميل التقارير', false);
+  }
+}
+
+function printReports(){
+  const r = window.__lastReport;
+  if(!r) return setMsg('repMsg','حمّل التقارير أولاً.', false);
+  const w = window.open('', '_blank');
+  if(!w) return;
+  const rows = (arr, cols) => '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:12px"><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+arr.map(x=>'<tr>'+cols.map(c=>'<td>'+esc(x[c] ?? x[c.toLowerCase()] ?? '')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  const top = (r.charts?.top_products||[]).map(x=>({name:x.name||x.key, qty:x.qty, total:fmtMoney(x.total)}));
+  const recent = (r.tables?.recent_sales||[]).map(x=>({day:x.day, invoice:x.local_invoice_no, total:fmtMoney(x.total), currency:x.currency_code}));
+  const k = r.kpis||{};
+  w.document.write('<html dir="rtl"><head><meta charset="utf-8"><title>تقرير Tadber</title></head><body style="font-family:Tahoma,Arial;padding:20px">');
+  w.document.write('<h2>تقرير تدبير</h2><div>الفترة: '+esc(r.range?.from||'')+' → '+esc(r.range?.to||'')+' | العملة: '+esc(r.currency_code||'')+'</div>');
+  w.document.write('<h3>المؤشرات</h3><ul>');
+  [['إجمالي المبيعات',fmtMoney(k.gross_sales)],['عدد الفواتير',k.sales_count],['متوسط الفاتورة',fmtMoney(k.avg_ticket)],['الربح الإجمالي',fmtMoney(k.gross_profit)],['قيمة المخزون',fmtMoney(k.stock_value_sell)],['نواقص المخزون',k.low_stock_count]].forEach(([a,b])=>w.document.write('<li>'+esc(a)+': '+esc(b)+'</li>'));
+  w.document.write('</ul>');
+  w.document.write('<h3>أفضل المنتجات</h3>'+rows(top,['name','qty','total']));
+  w.document.write('<h3>أحدث المبيعات</h3>'+rows(recent,['day','invoice','total','currency']));
+  w.document.write('<p style="color:#666;font-size:12px">مصدر البيانات: قاعدة Tadber المحلية (SQLite). الفواتير القديمة تحتفظ بلقطة السعر وقت البيع.</p>');
+  w.document.write('<script>window.print()<\/script></body></html>');
+  w.document.close();
+}
+
+
+async function loadStoreView(){
+  const cloudOn = featureEnabled('cloud_sync');
+  if ($('btnPublishStore')) $('btnPublishStore').hidden = !cloudOn;
+  if ($('btnPullWebOrders')) $('btnPullWebOrders').hidden = !cloudOn;
+  try{
+    const r = await api('/api/store/orders');
+    renderWebOrders(r.items||[]);
+    setMsg('storeMsg','جاهز. الطلبات المسحوبة: '+((r.items||[]).length), true);
+  }catch(e){ setMsg('storeMsg', e.message||'تعذر تحميل طلبات الويب', false); }
+}
+function renderWebOrders(items){
+  const el=$('webOrdersList'); if(!el) return;
+  if(!items.length){ el.innerHTML='<div class="muted small">لا توجد طلبات ويب مسحوبة بعد.</div>'; return; }
+  el.innerHTML = items.map(o=>{
+    const lines=(o.lines||[]).map(l=>esc(l.name||l.sku||l.variant_id)+' × '+esc(l.qty)).join('، ');
+    const status = o.status==='processed' ? '<span class="badge ok">تم تحويله</span>' : '<span class="badge warn">جديد</span>';
+    const btn = o.status==='processed' ? '' : '<button class="primary" type="button" data-process="'+esc(o.id)+'">تحويل إلى فاتورة محلية</button>';
+    return '<div class="item"><div><div class="name">#'+esc(String(o.id).slice(0,8))+' — '+esc(o.customer_name||'')+' ('+esc(o.customer_phone||'')+')</div><div class="meta">'+esc(o.created_at||'')+' | '+esc(o.currency_code||'')+' '+esc(o.total)+'</div><div class="small muted">'+lines+'</div></div><div class="row">'+status+btn+'</div></div>';
+  }).join('');
+  el.querySelectorAll('[data-process]').forEach(b=> b.onclick = async ()=>{
+    b.disabled=true;
+    try{
+      const r = await api('/api/store/orders/process', {method:'POST', body: JSON.stringify({order_id:b.getAttribute('data-process')})});
+      setMsg('storeMsg', (r.duplicate?'الطلب محوّل مسبقاً.':'تم تحويل الطلب إلى فاتورة محلية.')+' sale='+ (r.local_sale_id||''), true);
+      renderWebOrders(r.items||[]);
+      await refreshSync().catch(()=>{});
+    }catch(e){ setMsg('storeMsg', e.message||'فشل تحويل الطلب', false); b.disabled=false; }
+  });
+}
+async function publishStoreSnapshot(){
+  const btn=$('btnPublishStore'); if(btn) btn.disabled=true;
+  setMsg('storeMsg','جارٍ نشر الكتالوج/التقارير للويب...', true);
+  try{
+    const r = await api('/api/store/publish-snapshot', {method:'POST', body:'{}'});
+    setMsg('storeMsg','تم النشر ✓ منتجات: '+(r.published||0)+' | عملة: '+(r.currency_code||''), true);
+  }catch(e){ setMsg('storeMsg', e.message||'فشل النشر (تحقق من إعداد السحابة/الجلسة)', false); }
+  finally{ if(btn) btn.disabled=false; }
+}
+async function pullWebOrders(){
+  const btn=$('btnPullWebOrders'); if(btn) btn.disabled=true;
+  setMsg('storeMsg','جارٍ سحب طلبات الويب...', true);
+  try{
+    const r = await api('/api/store/pull-orders', {method:'POST', body:'{}'});
+    renderWebOrders(r.items||[]);
+    setMsg('storeMsg','تم السحب ✓ جديد: '+(r.imported||0)+' / تم فحص: '+(r.checked||0), true);
+  }catch(e){ setMsg('storeMsg', e.message||'فشل سحب الطلبات', false); }
+  finally{ if(btn) btn.disabled=false; }
+}
 async function initModules() {
   $("btnToggleNav").onclick = () => $("sidebar").classList.toggle("open");
   $("modFilter").addEventListener("input", renderModuleTable);
+  if ($("btnLoadReports")) $("btnLoadReports").onclick = () => loadReports();
+  if ($("btnPrintReports")) $("btnPrintReports").onclick = () => printReports();
+  if ($("btnPublishStore")) $("btnPublishStore").onclick = () => publishStoreSnapshot();
+  if ($("btnPullWebOrders")) $("btnPullWebOrders").onclick = () => pullWebOrders();
+  // default report range: current month
+  const today = new Date().toISOString().slice(0,10);
+  if ($("repFrom") && !$("repFrom").value) $("repFrom").value = today.slice(0,8) + '01';
+  if ($("repTo") && !$("repTo").value) $("repTo").value = today;
   window.addEventListener("hashchange", () => navigateFromHash().catch(() => {}));
   await loadModuleMeta();
   await navigateFromHash();

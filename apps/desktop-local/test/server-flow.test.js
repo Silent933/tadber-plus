@@ -61,8 +61,9 @@ test("full setup wizard and manager-only LOG over local HTTP", { timeout: 30000 
     const bodyKey = "TDBR1." + Buffer.from(JSON.stringify({
       kid: crypto.randomUUID(), tid: TENANT, plan: "standard", max_users: 5, exp: "2099-12-31",
     })).toString("base64url");
-    const badKey = bodyKey + "." + crypto.sign(null, Buffer.from(bodyKey), privateKey).toString("base64url");
-    const bad = await call("/api/setup/activate", { method: "POST", token: mgrToken, body: { key: badKey.slice(0, -2) + "AA" } });
+    const badSig = crypto.sign(null, Buffer.from(bodyKey), privateKey).toString("base64url");
+    const badKey = bodyKey + "." + (badSig.startsWith("A") ? "B" : "A") + badSig.slice(1);
+    const bad = await call("/api/setup/activate", { method: "POST", token: mgrToken, body: { key: badKey } });
     assert.equal(bad.status, 400);
 
     const goodKey = bodyKey + "." + crypto.sign(null, Buffer.from(bodyKey), privateKey).toString("base64url");

@@ -60,6 +60,18 @@ function migrate(db) {
     create index if not exists idx_variants_barcode on local_variants(barcode);
     create index if not exists idx_variants_name on local_variants(name);
 
+    create table if not exists local_exchange_rates(
+      id text primary key,
+      from_currency text not null,
+      to_currency text not null,
+      rate numeric not null,
+      is_active integer not null default 1,
+      updated_by text,
+      created_at text not null,
+      updated_at text not null
+    );
+    create unique index if not exists uq_fx_pair on local_exchange_rates(upper(from_currency), upper(to_currency));
+
     create table if not exists local_stock(
       tenant_id text not null, warehouse_id text not null, variant_id text not null,
       on_hand_qty numeric not null default 0, updated_at text,
@@ -91,6 +103,18 @@ function migrate(db) {
       id text primary key, tenant_id text, branch_id text, terminal_id text, opening_cash numeric,
       closing_cash numeric, status text not null, note text, opened_at text, closed_at text, synced_at text, error text, server_shift_id text
     );
+
+    create table if not exists local_web_orders(
+      id text primary key, tenant_id text, source text, status text not null default 'new',
+      customer_name text, customer_phone text, customer_address text, note text,
+      currency_code text, total numeric default 0, payload_json text, created_at text,
+      pulled_at text, processed_at text, local_sale_id text
+    );
+    create table if not exists local_web_order_lines(
+      id text primary key, order_id text not null, variant_id text, sku text, barcode text,
+      name text, qty numeric, unit_price numeric, line_total numeric
+    );
+    create index if not exists idx_web_orders_status on local_web_orders(status, created_at desc);
   `);
   // lightweight migrations for existing DBs
   for (const sql of [
@@ -98,6 +122,11 @@ function migrate(db) {
     "alter table local_shifts add column server_shift_id text",
     "alter table local_users add column synced_at text",
     "alter table activity_logs add column synced_at text",
+    "alter table local_variants add column pricing_mode text default 'fixed'",
+    "alter table local_variants add column fx_price numeric",
+    "alter table local_variants add column fx_currency text",
+    "alter table local_variants add column rounding_rule text",
+    "alter table local_sales add column pricing_snapshot_json text",
   ]) { try { db.exec(sql); } catch {} }
   ensureModuleSchema(db);
   // stable schema version marker

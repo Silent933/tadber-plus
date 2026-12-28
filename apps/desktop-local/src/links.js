@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { logActivity } from "./audit.js";
 import { getConfig } from "./config.js";
+import { resolveVariantPrice, pricingSnapshotForLine } from "./pricing.js";
 
 const nowIso = () => new Date().toISOString();
 const rid = (p) => `${p}_${crypto.randomUUID()}`;
@@ -256,30 +257,86 @@ export function recordLocalSale(db, payload, actor, tenantId) {
     const total = num(JSON.parse(existing.payload_json || "{}")?.local_total);
     return { id, status: "pending_local", total, duplicate: true };
   }
-  const total = (payload.lines || []).reduce((s, l) => s + num(l.qty) * num(l.unit_price) - num(l.discount_amount) + num(l.tax_amount), 0);
-  const enriched = { ...payload, idempotency_key: id, local_total: total };
-  db.prepare(`insert into local_sales(id,tenant_id,branch_id,warehouse_id,shift_id,local_invoice_no,currency_code,exchange_rate,note,allow_negative,payload_json,status,created_at)
-    values(?,?,?,?,?,?,?,?,?,?,?,'pending',?)`)
+
+  const targetCurrency = String(payload.currency_code || db.prepare("select value from meta where key='currency_code'").get()?.value || "SYP").trim().toUpperCase() || "SYP";
+  const linesIn = Array.isArray(payload.lines) ? payload.lines : [];
+  const pricedLines = [];
+  for (const line of linesIn) {
+    const variant = line.variant_id ? db.prepare("select * from local_variants where id=?").get(line.variant_id) : null;
+    const qty = Math.max(0, num(line.qty));
+    const discount = num(line.discount_amount);
+    const tax = num(line.tax_amount);
+    let unitPrice = num(line.unit_price);
+    let priceSnapshot = line.price_snapshot || null;
+
+    // Dynamic pricing:
+    // - FX-linked items: ALWAYS recompute at sale time so exchange-rate changes apply automatically.
+    // - Fixed/configured items: compute from engine when no trusted snapshot is needed.
+    // - Legacy rows with no pricing config: keep caller-provided unit_price.
+    // - Explicit snapshot with pricing_mode 'fixed'/'fixed_fx' is trusted (supports web/API orders).
+    if (variant) {
+      const mode = String(variant.pricing_mode || 'fixed').toLowerCase() === 'fx' ? 'fx' : 'fixed';
+      const hasPricingConfig = mode === 'fx'
+        || (variant.fx_price != null && Number(variant.fx_price) > 0)
+        || (variant.rounding_rule != null && String(variant.rounding_rule) !== '')
+        || (variant.price != null && Number(variant.price) > 0);
+
+      if (mode === 'fx') {
+        const resolved = resolveVariantPrice(db, variant, { targetCurrency, quantity: qty });
+        if (!resolved.ok) throw new Error(resolved.error || "تعذر احتساب سعر الصنف");
+        unitPrice = num(resolved.unit_price);
+        priceSnapshot = pricingSnapshotForLine(variant, resolved);
+      } else if (priceSnapshot && priceSnapshot.unit_price_final != null && String(priceSnapshot.pricing_mode || '').startsWith('fixed')) {
+        // Trusted fixed snapshot (e.g. web checkout locked quote) — preserve historical price.
+        unitPrice = num(priceSnapshot.unit_price_final);
+      } else if (hasPricingConfig) {
+        const resolved = resolveVariantPrice(db, variant, { targetCurrency, quantity: qty });
+        if (resolved.ok) {
+          unitPrice = num(resolved.unit_price);
+          priceSnapshot = pricingSnapshotForLine(variant, resolved);
+        }
+      }
+      // else legacy no-config variant: keep provided unit_price
+    } else if (priceSnapshot && priceSnapshot.unit_price_final != null) {
+      unitPrice = num(priceSnapshot.unit_price_final);
+    }
+
+    pricedLines.push({
+      ...line,
+      qty,
+      unit_price: unitPrice,
+      discount_amount: discount,
+      tax_amount: tax,
+      ...(priceSnapshot ? { price_snapshot: priceSnapshot } : {}),
+    });
+  }
+
+  const total = pricedLines.reduce((s, l) => s + num(l.qty) * num(l.unit_price) - num(l.discount_amount) + num(l.tax_amount), 0);
+  const enriched = { ...payload, idempotency_key: id, local_total: total, currency_code: targetCurrency, lines: pricedLines };
+  db.prepare(`insert into local_sales(id,tenant_id,branch_id,warehouse_id,shift_id,local_invoice_no,currency_code,exchange_rate,note,allow_negative,payload_json,pricing_snapshot_json,status,created_at)
+    values(?,?,?,?,?,?,?,?,?,?,?,?,'pending',?)`)
     .run(id, tenantId, payload.branch_id ?? null, payload.warehouse_id ?? null, payload.shift_id ?? null,
-      payload.local_invoice_no ?? null, payload.currency_code ?? "USD", payload.exchange_rate ?? 1, payload.note ?? null,
-      payload.allow_negative ? 1 : 0, JSON.stringify(enriched), nowIso());
+      payload.local_invoice_no ?? null, targetCurrency, payload.exchange_rate ?? 1, payload.note ?? null,
+      payload.allow_negative ? 1 : 0, JSON.stringify(enriched), JSON.stringify({ currency_code: targetCurrency, line_count: pricedLines.length }), nowIso());
   enqueueOutboxEvent(db, { id, eventType: "pos.invoice.created", entityId: id, payload: { ...enriched, tenant_id: tenantId } });
-  if (payload.warehouse_id) applyStockDelta(db, tenantId, payload.warehouse_id, payload.lines || [], -1);
+  // skip_stock_delta: used when cloud/store reservation already decremented published availability.
+  if (payload.warehouse_id && !payload.skip_stock_delta) applyStockDelta(db, tenantId, payload.warehouse_id, pricedLines, -1);
   const journalEntries = postAccountingForEvent(db, actor, tenantId, {
     triggerType: "pos.sale", sourceType: "local_sales", sourceId: id, amount: total,
-    currencyCode: payload.currency_code || null,
-    description: `بيع محلي ${payload.local_invoice_no || id.slice(0, 8)}`, entryDate: nowIso().slice(0, 10),
+    currencyCode: targetCurrency,
+    description: `بيع فاتورة ${payload.local_invoice_no || id.slice(0, 8)}`, entryDate: nowIso().slice(0, 10),
   });
   const notifications = enqueueNotificationForEvent(db, {
     eventType: "pos.sale", sourceType: "local_sales", sourceId: id,
-    note: { total, invoice_no: payload.local_invoice_no || id.slice(0, 8), amount: total },
+    note: { total, invoice_no: payload.local_invoice_no || id.slice(0, 8), amount: total, currency_code: targetCurrency },
   });
   logActivity(db, actor, "pos.sale.created", "local_sales", id, {
-    total, currency_code: payload.currency_code || "USD", local_invoice_no: payload.local_invoice_no || null,
-    lines: (payload.lines || []).length, auto_posted: journalEntries.length, notifications: notifications.length,
+    total, currency_code: targetCurrency, local_invoice_no: payload.local_invoice_no || null,
+    lines: pricedLines.length, auto_posted: journalEntries.length, notifications: notifications.length,
+    pricing: "snapshot_at_sale",
     after: { local_total: total, status: "pending_local" },
   });
-  return { id, status: "pending_local", total, links: { journalEntries, notifications } };
+  return { id, status: "pending_local", total, currency_code: targetCurrency, lines: pricedLines, links: { journalEntries, notifications } };
 }
 
 /** Enqueues existing local rows once when cloud sync is enabled. */

@@ -62,8 +62,7 @@ test("reset manager during setup returns to step 1 and is blocked after activati
     assert.equal((await call("/api/auth/login", { method: "POST", body: { username: "olduser", password: "secret123" } })).status, 401);
     assert.equal((await call("/api/auth/login", { method: "POST", body: { username: "newuser", password: "pass9876" } })).status, 200);
 
-    const log = await call("/api/audit", { token: second.data.token });
-    assert.ok(log.data.items.some((x) => x.action === "setup.manager.reset" && x.actor_name === "النظام"));
+    assert.equal((await call("/api/audit", { token: second.data.token })).status, 403);
 
     const bodyKey = "TDBR1." + Buffer.from(JSON.stringify({
       kid: crypto.randomUUID(), tid: TENANT, plan: "standard", max_users: 5, exp: "2099-12-31",
@@ -71,6 +70,8 @@ test("reset manager during setup returns to step 1 and is blocked after activati
     const key = bodyKey + "." + crypto.sign(null, Buffer.from(bodyKey), privateKey).toString("base64url");
     const act = await call("/api/setup/activate", { method: "POST", token: second.data.token, body: { key } });
     assert.equal(act.status, 200);
+    const log = await call("/api/audit", { token: second.data.token });
+    assert.ok(log.data.items.some((x) => x.action === "setup.manager.reset" && x.actor_name === "النظام"));
     assert.equal((await call("/api/setup/reset-manager", { method: "POST", body: {} })).status, 403);
   } finally {
     proc.kill("SIGTERM");

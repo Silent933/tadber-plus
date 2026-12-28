@@ -19,7 +19,8 @@ async function api(path, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !path.includes("/auth/login")) {
     localStorage.removeItem(TOKEN_KEY);
-    renderAuth({ state: "ready" });
+    const st = await fetch("/api/setup/state").then((r) => r.json()).catch(() => ({ state: "ready" }));
+    renderAuth(st?.state === "needs_manager" ? st : { state: "ready" });
     throw new Error("انتهت الجلسة، يرجى تسجيل الدخول");
   }
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -276,9 +277,21 @@ function renderExtraUsers(setup) {
 }
 
 // ---------------- Main app ----------------
+function renderEntry(me) {
+  if (me?.user) {
+    if (me.setup?.activation_effective) enterApp();
+    else renderAuth(me.setup);
+    return;
+  }
+  renderAuth(me?.setup?.state === "needs_manager" ? me.setup : { state: "ready" });
+}
+
 async function enterApp() {
   const me = await api("/api/auth/me");
-  if (!me.user) { renderAuth(me.setup); return; }
+  if (!me.user || !me.setup?.activation_effective) {
+    renderEntry(me);
+    return;
+  }
   currentUser = me.user;
   currentState = me.setup;
   $("authShell").hidden = true;
@@ -316,14 +329,60 @@ function syncTaxUI() {
   $("setTaxName").disabled = !on;
   $("setTaxRate").disabled = !on;
 }
+
+function renderExchangeRates(items) {
+  const el = $("dashFxList");
+  if (!el) return;
+  const rows = Array.isArray(items) ? items : [];
+  if (!rows.length) { el.innerHTML = '<div class="muted small">لا توجد أسعار صرف محفوظة بعد. أضف USD → SYP كمثال.</div>'; return; }
+  el.innerHTML = rows.map((r) => `<div class="item"><div><div class="name">${esc(r.from_currency)} → ${esc(r.to_currency)}</div><div class="meta">السعر: ${esc(r.rate)} | ${r.is_active ? 'نشط' : 'موقوف'} | ${esc((r.updated_at||'').slice(0,16).replace('T',' '))}</div></div><span class="pill">${esc(r.source || 'table')}</span></div>`).join('');
+  const base = String((config.base_currency_code || 'USD')).toUpperCase();
+  const sale = String((config.currency_code || 'SYP')).toUpperCase();
+  const match = rows.find((r) => String(r.from_currency).toUpperCase()===base && String(r.to_currency).toUpperCase()===sale) || rows[0];
+  if (match) {
+    if ($("dashFxFrom")) $("dashFxFrom").value = match.from_currency;
+    if ($("dashFxTo")) $("dashFxTo").value = match.to_currency;
+    if ($("dashFxRate")) $("dashFxRate").value = match.rate;
+  } else {
+    if ($("dashFxFrom")) $("dashFxFrom").value = base;
+    if ($("dashFxTo")) $("dashFxTo").value = sale;
+  }
+}
+
+async function saveQuickExchangeRate() {
+  if (!currentUser || currentUser.role !== 'manager') return setMsg('dashFxMsg', 'هذه العملية للمدير فقط.', false);
+  try {
+    const body = {
+      from_currency: ($("dashFxFrom")?.value || 'USD').trim().toUpperCase(),
+      to_currency: ($("dashFxTo")?.value || 'SYP').trim().toUpperCase(),
+      rate: Number($("dashFxRate")?.value || 0),
+      is_active: true,
+    };
+    const r = await api('/api/exchange-rates', { method: 'POST', body });
+    window.__tadberExchangeRates = r.items || [];
+    const base = String((config.base_currency_code || 'USD')).toUpperCase();
+    const sale = String((config.currency_code || 'SYP')).toUpperCase();
+    if (body.from_currency === base && body.to_currency === sale) {
+      config.exchange_rate = String(body.rate);
+      if ($("setRate")) $("setRate").value = String(body.rate);
+      $("cur").textContent = config.currency_code || sale;
+    }
+    renderExchangeRates(window.__tadberExchangeRates);
+    setMsg('dashFxMsg', 'تم حفظ سعر الصرف ✓ سيُستخدم للأسعار الجديدة/المرتبطة بالصرف (الفواتير القديمة محفوظة).', true);
+    await loadAudit();
+  } catch (e) { setMsg('dashFxMsg', e.message, false); }
+}
+
 async function loadSettings() {
   try {
     const s = await api("/api/settings");
     config = s.config || {};
+    window.__tadberExchangeRates = s.exchange_rates || [];
     $("cur").textContent = config.currency_code || "SYP";
     $("setBusiness").value = config.business_type || "general";
     $("setCurrency").value = config.currency_code || "SYP";
     $("setRate").value = config.exchange_rate || 1;
+    if ($("setBaseCurrency")) $("setBaseCurrency").value = config.base_currency_code || "USD";
     $("setBranch").value = config.branch_id || "";
     $("setWarehouse").value = config.warehouse_id || "";
     $("setTerminal").value = config.terminal_id || "";
@@ -334,6 +393,7 @@ async function loadSettings() {
     $("payMethod").value = (config.payment_methods || [])[0] || "cash";
     renderActivationInfo(s.activation, s.licensePolicyUrl);
     syncTaxUI();
+    renderExchangeRates(window.__tadberExchangeRates);
   } catch {}
 }
 
@@ -450,17 +510,31 @@ async function loadUsers() {
 
 function renderCatalog(items) {
   $("catalog").innerHTML = (items || []).map((v) => `<div class="item">
-    <div><div class="name">${esc(v.name || v.sku || v.id)}</div><div class="meta">${esc(v.sku || "")} ${v.barcode ? `| ${esc(v.barcode)}` : ""} | ${esc(v.currency_code || config.currency_code || "")} ${money(v.price)}</div></div>
+    <div><div class="name">${esc(v.name || v.sku || v.id)}</div><div class="meta">${esc(v.sku || "")} ${v.barcode ? `| ${esc(v.barcode)}` : ""} | <span class="muted small">${esc(v.pricing_mode === 'fx' ? ('مرتبط صرف ' + (v.fx_currency || v.currency_code || '')) : 'ثابت')}</span> | ${esc(v.currency_code || config.currency_code || "")} ${money(v.price)}</div></div>
     <button class="ghost" data-add="${esc(v.id)}">إضافة</button>
-  </div>`).join("") || '<div class="muted small">لا نتائج. أضف الأصناف من «الكتالوج ← المنتجات والأصناف» أو اسحب الكتالوج من السحابة.</div>';
+  </div>`).join("") || '<div class="muted small">لا توجد أصناف. اسحب الكتالوج من السحابة أو أضف أصنافاً من قسم المنتجات.</div>';
   $("catalog").querySelectorAll("[data-add]").forEach((btn) => btn.addEventListener("click", () => {
     const v = items.find((x) => x.id === btn.getAttribute("data-add")); if (v) addToCart(v);
   }));
 }
-function addToCart(v) {
+async function addToCart(v) {
   const ex = cart.find((l) => l.variant_id === v.id);
-  if (ex) ex.qty += 1; else cart.push({ variant_id: v.id, name: v.name || v.sku || v.id, sku: v.sku, qty: 1, unit_price: Number(v.price || 0), discount_amount: 0, tax_amount: 0 });
-  renderCart();
+  if (ex) { ex.qty += 1; renderCart(); return; }
+  try {
+    const r = await api("/api/pricing/resolve?variant_id=" + encodeURIComponent(v.id) + "&qty=1");
+    if (!r.ok) throw new Error(r.error || "تعذر احتساب السعر");
+    cart.push({
+      variant_id: v.id, name: v.name || v.sku || v.id, sku: v.sku, qty: 1,
+      unit_price: Number(r.unit_price || 0),
+      discount_amount: 0, tax_amount: 0,
+      price_snapshot: {
+        pricing_mode: r.pricing_mode, base_amount: r.base_amount, base_currency: r.base_currency,
+        target_currency: r.target_currency, rate_used: r.rate_used, rate_source: r.rate_source,
+        rounding_rule: r.rounding_rule, raw_unit_price: r.raw_unit_price, unit_price_final: r.unit_price,
+      },
+    });
+    renderCart();
+  } catch (e) { setMsg("saleMsg", e.message, false); }
 }
 function renderCart() {
   $("cart").innerHTML = cart.map((l, i) => `<div class="item">
@@ -484,25 +558,25 @@ async function doSearch() {
 }
 async function saveSale() {
   if (!cart.length) return setMsg("saleMsg", "السلة فارغة.", false);
-  if (!config.branch_id || !config.warehouse_id) return setMsg("saleMsg", "أدخل الفرع والمستودع من إعدادات المدير أولًا.", false);
+  if (!config.branch_id || !config.warehouse_id) return setMsg("saleMsg", "اضبط الفرع والمستودع أولاً من الإعدادات.", false);
   const total = cart.reduce((s, l) => s + l.qty * l.unit_price, 0);
   const payload = {
     branch_id: config.branch_id, warehouse_id: config.warehouse_id,
     currency_code: config.currency_code || "SYP", exchange_rate: Number(config.exchange_rate || 1),
     note: $("note").value.trim() || null, allow_negative: false,
     local_invoice_no: `LOCAL-${Date.now()}`,
-    lines: cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, discount_amount: l.discount_amount, tax_amount: l.tax_amount })),
+    lines: cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, discount_amount: l.discount_amount, tax_amount: l.tax_amount, price_snapshot: l.price_snapshot || null })),
     payments: [{ method_name: $("payMethod").value.trim() || "cash", amount: Number($("payAmount").value || total), currency_code: config.currency_code || "SYP" }],
   };
   try {
     if (!saleIdem) saleIdem = `sale_${uid()}`;
     payload.idempotency_key = saleIdem;
     const r = await api("/api/sales", { method: "POST", body: payload });
-    lastReceipt = { ...payload, id: r.id, total };
+    lastReceipt = { ...payload, id: r.id, total: Number(r.total ?? total), currency_code: r.currency_code || payload.currency_code, lines: r.lines || payload.lines };
     const linked = [];
-    if (r.links?.journalEntries?.length) linked.push("قيد تلقائي");
+    if (r.links?.journalEntries?.length) linked.push("قيد محاسبي");
     if (r.links?.notifications?.length) linked.push("إشعار");
-    setMsg("saleMsg", `حفظها ${r.actor?.name || currentUser.name} محليًا • رقم: ${r.id.slice(0, 8)}${linked.length ? " • " + linked.join(" + ") : ""}`, true);
+    setMsg("saleMsg", `تم الحفظ ${r.actor?.name || currentUser.name} ✓ رقم: ${r.id.slice(0, 8)}${linked.length ? " — " + linked.join(" + ") : ""}`, true);
     cart = []; saleIdem = null; $("note").value = ""; renderCart();
     await refreshSync(); await loadAudit();
     window.TadberModules?.refreshSummary().catch(() => {});
@@ -563,15 +637,23 @@ async function closeShift() {
 $("btnSaveSettings").onclick = async () => {
   try {
     await api("/api/settings", { method: "POST", body: {
-      business_type: $("setBusiness").value, currency_code: $("setCurrency").value.trim(), exchange_rate: $("setRate").value,
-      branch_id: $("setBranch").value.trim(), warehouse_id: $("setWarehouse").value.trim(), terminal_id: $("setTerminal").value.trim(),
+      business_type: $("setBusiness").value,
+      currency_code: $("setCurrency").value.trim(),
+      base_currency_code: $("setBaseCurrency") ? $("setBaseCurrency").value.trim().toUpperCase() : undefined,
+      exchange_rate: $("setRate").value,
+      branch_id: $("setBranch").value.trim(),
+      warehouse_id: $("setWarehouse").value.trim(),
+      terminal_id: $("setTerminal").value.trim(),
       payment_methods: $("setPayments").value.split(",").map((x) => x.trim()).filter(Boolean),
-      tax_enabled: $("setTaxEnabled").checked, tax_name: $("setTaxName").value.trim(), tax_rate: $("setTaxRate").value,
+      tax_enabled: $("setTaxEnabled").checked,
+      tax_name: $("setTaxName").value.trim(),
+      tax_rate: $("setTaxRate").value,
     } });
     await loadSettings(); await loadAudit();
-    setMsg("settingsMsg", "تم حفظ التهيئة محليًا ✅", true);
+    setMsg("settingsMsg", "تم حفظ الإعدادات ✓", true);
   } catch (e) { setMsg("settingsMsg", e.message, false); }
 };
+if ($("btnDashSaveFx")) $("btnDashSaveFx").onclick = saveQuickExchangeRate;
 $("btnAddUser").onclick = async () => {
   try {
     await api("/api/users", { method: "POST", body: {
@@ -658,8 +740,6 @@ window.addEventListener("offline", refreshSync);
 
 (async function init() {
   try {
-    const me = await api("/api/auth/me");
-    if (me.user) await enterApp();
-    else renderAuth(me.setup);
+    renderEntry(await api("/api/auth/me"));
   } catch (e) { renderAuth({ state: "ready" }, e.message, false); }
 })();

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import os from "node:os";
 import { ACTIVATION_PUBLIC_KEY_SPKI } from "./activation-public-key.js";
 
 const KEY_PREFIX = "TDBR1";
@@ -85,6 +86,38 @@ export function activationSummary(db, { now = new Date() } = {}) {
       effective: !revoked && !isExpired(payload.exp, now),
     };
   } catch { return null; }
+}
+
+// Keys issued without a features claim keep full access (backward compatibility).
+// When features are present, each feature is off unless explicitly true.
+export function hasFeature(activation, name) {
+  if (!name) return true;
+  const f = activation?.features;
+  if (!f || typeof f !== "object") return true;
+  return f[name] === true;
+}
+
+export function deviceFingerprint() {
+  const who = `${os.hostname()}|${os.userInfo().username}`;
+  return crypto.createHash("sha256").update(who).digest("hex").slice(0, 32);
+}
+
+// Local enforcement of max_devices: register this device fingerprint in meta,
+// and block if the activation's device slot limit is already full.
+export function checkDeviceLimit(db, activation) {
+  const limit = Number(activation?.max_devices);
+  if (!Number.isInteger(limit) || limit < 1) return { ok: true };
+  const fp = deviceFingerprint();
+  let devices = [];
+  try { devices = JSON.parse(qGetMeta(db, "activation_devices_json") || "[]"); } catch {}
+  if (!Array.isArray(devices)) devices = [];
+  if (devices.includes(fp)) return { ok: true, device_count: devices.length, limit };
+  if (devices.length >= limit) {
+    return { ok: false, error: `تم بلوغ الحد الأقصى للأجهزة (${limit}) لهذا المفتاح. لا يمكن استخدام التطبيق على جهاز إضافي قبل تحديث الترخيص.`, device_count: devices.length, limit };
+  }
+  devices.push(fp);
+  qSetMeta(db, "activation_devices_json", JSON.stringify(devices));
+  return { ok: true, registered: true, device_count: devices.length, limit };
 }
 
 export function activateLocal(db, key, { now = new Date(), ...verifyOpts } = {}) {

@@ -1,11 +1,15 @@
-﻿import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { SWRegister } from "@/components/sync/sw-register";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "تَدبير | Tadber",
-  description: "Tadber admin console",
-  manifest: "/manifest.webmanifest"
+  title: "تدبير | Tadber",
+  description: "Tadber lightweight store PWA and admin entry",
+  manifest: "/manifest.webmanifest",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#1f6f43",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -30,15 +30,25 @@ export function activeTenantId(db) {
 }
 
 export function upsertVariant(db, v) {
-  db.prepare(`insert into local_variants(id,tenant_id,product_id,name,sku,barcode,unit_id,price,currency_code,is_active,updated_at)
-    values(@id,@tenant_id,@product_id,@name,@sku,@barcode,@unit_id,@price,@currency_code,@is_active,@updated_at)
-    on conflict(id) do update set name=excluded.name,sku=excluded.sku,barcode=excluded.barcode,unit_id=excluded.unit_id,price=coalesce(excluded.price,local_variants.price),currency_code=coalesce(excluded.currency_code,local_variants.currency_code),is_active=excluded.is_active,updated_at=excluded.updated_at`)
+  db.prepare(`insert into local_variants(id,tenant_id,product_id,name,sku,barcode,unit_id,price,currency_code,is_active,updated_at,pricing_mode,fx_price,fx_currency,rounding_rule)
+    values(@id,@tenant_id,@product_id,@name,@sku,@barcode,@unit_id,@price,@currency_code,@is_active,@updated_at,@pricing_mode,@fx_price,@fx_currency,@rounding_rule)
+    on conflict(id) do update set
+      name=excluded.name, sku=excluded.sku, barcode=excluded.barcode, unit_id=excluded.unit_id,
+      price=coalesce(excluded.price,local_variants.price),
+      currency_code=coalesce(excluded.currency_code,local_variants.currency_code),
+      pricing_mode=coalesce(excluded.pricing_mode,local_variants.pricing_mode),
+      fx_price=coalesce(excluded.fx_price,local_variants.fx_price),
+      fx_currency=coalesce(excluded.fx_currency,local_variants.fx_currency),
+      rounding_rule=coalesce(excluded.rounding_rule,local_variants.rounding_rule),
+      is_active=excluded.is_active, updated_at=excluded.updated_at`)
     .run({
       id: v.id, tenant_id: v.tenant_id ?? null, product_id: v.product_id ?? null,
       name: v.name ?? v.variant_name ?? v.product_name ?? "", sku: v.sku ?? null,
       barcode: v.barcode ?? null, unit_id: v.base_unit_id ?? v.unit_id ?? null,
       price: v.price ?? v.default_price ?? null, currency_code: v.currency_code ?? null,
       is_active: v.is_active === false ? 0 : 1, updated_at: v.updated_at ?? nowIso(),
+      pricing_mode: v.pricing_mode ?? null, fx_price: v.fx_price ?? null,
+      fx_currency: v.fx_currency ?? null, rounding_rule: v.rounding_rule ?? null,
     });
 }
 

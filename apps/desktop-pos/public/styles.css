@@ -24,6 +24,8 @@
 .top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .badge{background:#eef7f1;color:var(--green);padding:6px 10px;border-radius:999px;font-size:12px;border:1px solid #cfe7d8}
 .badge.role{background:#eef2ff;color:#2b3a8c;border-color:#d7dff8}
+.badge.ok{background:#eaf7ee;color:#1f6f43;border-color:#bfe3ca}
+.badge.warn{background:#fff8e6;color:#8a5a00;border-color:#f2ddb0}
 .app-content{padding:16px 20px 40px;max-width:1500px;width:100%;margin:0 auto}
 .view-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .view-head h2{margin:0}
