@@ -68,6 +68,39 @@ function groupSum(rows, keyFn, valFn) {
   return [...m.entries()].map(([key, value]) => ({ key, value })).sort((a,b)=>b.value-a.value);
 }
 
+// Journal rows are balanced double-entry pairs (one row per debit/credit pair).
+// aggregateJournals is shared by trial balance and per-account ledger so both use one source of truth.
+function aggregateJournals(journals) {
+  const byAccount = new Map();
+  const byNo = new Map();
+  let unattributed = 0;
+  for (const j of journals) {
+    const d = num(j.debit), c = num(j.credit);
+    const g = byNo.get(j.no) || { no: j.no, debit: 0, credit: 0, rows: 0 };
+    g.debit += d; g.credit += c; g.rows += 1;
+    byNo.set(j.no, g);
+    if (j.debit_account_id && d > 0) {
+      const a = byAccount.get(j.debit_account_id) || { debit: 0, credit: 0, delta: 0 };
+      a.debit += d; a.delta += d;
+      byAccount.set(j.debit_account_id, a);
+    } else if (d > 0) unattributed += d;
+    if (j.credit_account_id && c > 0) {
+      const a = byAccount.get(j.credit_account_id) || { debit: 0, credit: 0, delta: 0 };
+      a.credit += c; a.delta -= c;
+      byAccount.set(j.credit_account_id, a);
+    } else if (c > 0) unattributed += c;
+  }
+  return { byAccount, byNo, unattributed };
+}
+
+function getAccountingRows(db, from, to, limit = 5000) {
+  let accounts = [], vouchers = [], journals = [];
+  try { accounts = db.prepare("select * from local_accounts order by code").all(); } catch {}
+  try { vouchers = db.prepare("select * from local_vouchers order by created_at desc limit ?").all(limit).filter((r)=>inRange(r.voucher_date || r.created_at, from, to)); } catch {}
+  try { journals = db.prepare("select * from local_journal_entries order by created_at desc limit ?").all(limit).filter((r)=>inRange(r.entry_date || r.created_at, from, to)); } catch {}
+  return { accounts, vouchers, journals };
+}
+
 export function buildReports(db, opts = {}) {
   const today = new Date().toISOString().slice(0, 10);
   const from = opts.from || today.slice(0, 8) + "01";
@@ -95,14 +128,41 @@ export function buildReports(db, opts = {}) {
   const stockValueSell = sum(stock, (r) => r.stock_value_sell);
 
   // accounting
-  let accounts = []; let vouchers = []; let journals = [];
-  try { accounts = db.prepare("select * from local_accounts order by code").all(); } catch {}
-  try { vouchers = db.prepare("select * from local_vouchers order by created_at desc limit 2000").all().filter((r)=>inRange(r.voucher_date || r.created_at, from, to)); } catch {}
-  try { journals = db.prepare("select * from local_journal_entries order by created_at desc limit 2000").all().filter((r)=>inRange(r.entry_date || r.created_at, from, to)); } catch {}
+  const { accounts, vouchers, journals } = getAccountingRows(db, from, to);
   const receipts = sum(vouchers.filter((v)=>v.type==="receipt"), (v)=>v.amount);
   const payments = sum(vouchers.filter((v)=>v.type==="payment"), (v)=>v.amount);
   const journalDebit = sum(journals, (j)=>j.debit);
   const journalCredit = sum(journals, (j)=>j.credit);
+  const agg = aggregateJournals(journals);
+  const voucherByAccount = new Map();
+  for (const v of vouchers) {
+    if (!v.account_id) continue;
+    const delta = v.type === "receipt" ? num(v.amount) : -num(v.amount);
+    voucherByAccount.set(v.account_id, (voucherByAccount.get(v.account_id) || 0) + delta);
+  }
+  const trialBalance = accounts.map((a) => {
+    const j = agg.byAccount.get(a.id) || { debit: 0, credit: 0, delta: 0 };
+    const voucherDelta = voucherByAccount.get(a.id) || 0;
+    const closing = num(a.balance);
+    return {
+      id: a.id, code: a.code, name: a.name, type: a.type,
+      opening_balance: closing - j.delta - voucherDelta,
+      period_debit: j.debit, period_credit: j.credit,
+      voucher_delta: voucherDelta, closing_balance: closing,
+    };
+  });
+  const trialDebit = sum(trialBalance, (r)=>r.period_debit);
+  const trialCredit = sum(trialBalance, (r)=>r.period_credit);
+  const compoundGroups = [...agg.byNo.values()].filter((g)=>g.rows > 1);
+  const compoundBalanced = compoundGroups.every((g)=>Math.abs(g.debit - g.credit) < 0.01);
+  const accountNames = new Map(accounts.map((a)=>[a.id, a.name]));
+  const journalLines = journals.slice(0, 30).map((j)=>({
+    id: j.id, no: j.no, entry_date: j.entry_date, description: j.description,
+    debit: num(j.debit), credit: num(j.credit),
+    debit_account: accountNames.get(j.debit_account_id) || j.debit_account_id || "غير محدد",
+    credit_account: accountNames.get(j.credit_account_id) || j.credit_account_id || "غير محدد",
+    status: j.status,
+  }));
 
   // CRM / HR / ops
   let contacts=0, quotes=0, quotesAccepted=0, employees=0, payroll=0, notif=0, outboxPending=0, outboxError=0;
@@ -143,6 +203,9 @@ export function buildReports(db, opts = {}) {
   const lineTotal = sum(saleLines, (l)=> num(l.qty)*num(l.unit_price) - num(l.discount_amount) + num(l.tax_amount));
   checks.push({ id: "sales.lines_vs_header", ok: Math.abs(lineTotal - grossSales) < 0.01, detail: `lines=${lineTotal.toFixed(2)} header=${grossSales.toFixed(2)}` });
   checks.push({ id: "journal.balanced", ok: Math.abs(journalDebit - journalCredit) < 0.01, detail: `debit=${journalDebit.toFixed(2)} credit=${journalCredit.toFixed(2)}` });
+  checks.push({ id: "journal.compound_balanced", ok: compoundBalanced, detail: `compound_groups=${compoundGroups.length}` });
+  checks.push({ id: "journal.accounts_attributed", ok: Math.abs(agg.unattributed) < 0.01, detail: `unattributed=${agg.unattributed.toFixed(2)}` });
+  checks.push({ id: "accounting.trial_balance", ok: Math.abs(trialDebit - trialCredit) < 0.01 && Math.abs(agg.unattributed) < 0.01, detail: `debit=${trialDebit.toFixed(2)} credit=${trialCredit.toFixed(2)}` });
   checks.push({ id: "stock.no_negative", ok: stock.every((r)=>r.on_hand_qty >= -0.0001), detail: `negative=${stock.filter((r)=>r.on_hand_qty < -0.0001).length}` });
   checks.push({ id: "pricing.snapshot_present", ok: sales.every((s)=> s.lines.every((l)=> !l.variant_id || l.price_snapshot || l.unit_price != null)), detail: `sales=${sales.length}` });
 
@@ -169,6 +232,7 @@ export function buildReports(db, opts = {}) {
       net_cash_flow: receipts - payments,
       journal_debit: journalDebit,
       journal_credit: journalCredit,
+      trial_balance_balanced: Math.abs(trialDebit - trialCredit) < 0.01 && Math.abs(agg.unattributed) < 0.01,
       contacts,
       quotes,
       quotes_accepted: quotesAccepted,
@@ -185,7 +249,52 @@ export function buildReports(db, opts = {}) {
       recent_sales: sales.slice(0, 20).map((s) => ({ id: s.id, day: s.day, total: s.total, currency_code: s.currency_code, local_invoice_no: s.local_invoice_no || s.payload?.local_invoice_no || s.id.slice(0,8), lines: s.lines.length })),
       accounts: accounts.slice(0, 30).map((a)=>({ code:a.code, name:a.name, type:a.type, balance:num(a.balance) })),
       vouchers: vouchers.slice(0, 20).map((v)=>({ id:v.id, no:v.no, type:v.type, amount:num(v.amount), voucher_date:v.voucher_date, description:v.description })),
+      trial_balance: trialBalance.slice(0, 100),
+      journal_lines: journalLines,
+    },
+    accounting: {
+      trial_balance: { rows: trialBalance.slice(0, 100), total_debit: trialDebit, total_credit: trialCredit, balanced: Math.abs(trialDebit - trialCredit) < 0.01 && Math.abs(agg.unattributed) < 0.01 },
+      journal_lines: journalLines,
     },
     consistency: { ok: checks.every((c)=>c.ok), checks },
+  };
+}
+
+// Per-account detailed ledger (manager only; driven from the same journal/voucher sources).
+export function buildAccountLedger(db, accountId, opts = {}) {
+  const id = String(accountId || "").trim();
+  if (!id) return { ok: false, error: "account_required" };
+  const account = db.prepare("select * from local_accounts where id=?").get(id);
+  if (!account) return { ok: false, error: "account_not_found" };
+  const today = new Date().toISOString().slice(0, 10);
+  const from = opts.from || today.slice(0, 8) + "01";
+  const to = opts.to || today;
+  const { vouchers, journals } = getAccountingRows(db, from, to, 10000);
+  const agg = aggregateJournals(journals);
+  const j = agg.byAccount.get(id) || { debit: 0, credit: 0, delta: 0 };
+  const accountVouchers = vouchers.filter((v)=>v.account_id === id);
+  const voucherDelta = sum(accountVouchers, (v)=>v.type === "receipt" ? num(v.amount) : -num(v.amount));
+  const entries = [];
+  for (const row of journals) {
+    const d = row.debit_account_id === id ? num(row.debit) : 0;
+    const c = row.credit_account_id === id ? num(row.credit) : 0;
+    if (!d && !c) continue;
+    entries.push({ day: isoDay(row.entry_date || row.created_at), kind: "journal", no: row.no, description: row.description || "", debit: d, credit: c, delta: d - c, source_type: row.source_type || null, source_id: row.source_id || null });
+  }
+  for (const v of accountVouchers) {
+    const delta = v.type === "receipt" ? num(v.amount) : -num(v.amount);
+    entries.push({ day: isoDay(v.voucher_date || v.created_at), kind: "voucher", no: v.no, description: v.description || v.type, debit: delta > 0 ? delta : 0, credit: delta < 0 ? -delta : 0, delta });
+  }
+  entries.sort((a,b)=> String(a.day).localeCompare(String(b.day)) || String(a.no||"").localeCompare(String(b.no||"")));
+  const closing = num(account.balance);
+  const opening = closing - j.delta - voucherDelta;
+  let running = opening;
+  for (const e of entries) { running += e.delta; e.balance = running; }
+  return {
+    ok: true, account: { id: account.id, code: account.code, name: account.name, type: account.type },
+    range: { from, to }, currency_code: (opts.currency_code || q.getMeta(db, "currency_code") || "SYP").toUpperCase(),
+    opening_balance: opening, closing_balance: closing,
+    total_debit: j.debit, total_credit: j.credit, voucher_delta: voucherDelta,
+    entries: entries.slice(-200),
   };
 }

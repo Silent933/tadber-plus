@@ -135,6 +135,16 @@
             <h3>فحص اتساق التقارير (تلقائي)</h3>
             <div id="repChecks" class="list small"></div>
           </div>
+          <div class="panel manager-only">
+            <h3>ميزان المراجعة وكشف الحساب</h3>
+            <div class="row" style="margin-bottom:10px">
+              <select id="repLedgerAccount" aria-label="اختر الحساب"><option value="">اختر حسابًا لكشفه...</option></select>
+              <button id="btnLoadLedger" class="ghost" type="button">عرض كشف الحساب</button>
+              <span id="repTrialSummary" class="badge"></span>
+            </div>
+            <div id="repTrialBalance" class="list small"></div>
+            <div id="repLedger" class="list small" style="margin-top:10px"></div>
+          </div>
         </section>
 
         <!-- POS -->

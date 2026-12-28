@@ -13,7 +13,7 @@ import {
 import { logActivity, listActivity, pushActivityToCloud } from "./audit.js";
 import { detectCapabilities } from "./cloud-sync.js";
 import { listExchangeRates, upsertExchangeRate, resolveVariantPrice } from "./pricing.js";
-import { buildReports } from "./reports.js";
+import { buildReports, buildAccountLedger } from "./reports.js";
 import { buildCatalogSnapshot, publishStoreSnapshot, pullWebOrders, listLocalWebOrders, processWebOrderToLocalSale } from "./web-store.js";
 import { enqueueLocalSnapshot } from "./links.js";
 import { MODULES, ACTIONS, MODULE_MAP, listModuleRows, enrichModuleRows, createModuleRow, updateModuleRow, applyModuleAction, moduleOptions, dashboardSummary } from "./local-modules.js";
@@ -517,6 +517,15 @@ async function handle(req, res) {
         });
       }
       return json(res, 200, report);
+    }
+    if (m === "GET" && p === "/api/reports/account-ledger") {
+      manager(req);
+      requireFeature("reports", "عرض دفتر الحساب");
+      const from = String(url.searchParams.get("from") || "");
+      const to = String(url.searchParams.get("to") || "");
+      const ledger = buildAccountLedger(db, String(url.searchParams.get("account_id") || ""), { from: from || undefined, to: to || undefined });
+      if (!ledger.ok) throw new CloudError(ledger.error === "account_not_found" ? "الحساب غير موجود" : "معرّف الحساب مطلوب", ledger.error === "account_not_found" ? 404 : 400);
+      return json(res, 200, ledger);
     }
 
     // ---- sync / conflicts (manager only) ----

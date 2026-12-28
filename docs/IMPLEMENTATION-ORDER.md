@@ -21,6 +21,7 @@
 - P1: Scaffold + Auth/Tenant bootstrap + إعدادات Core + Audit UI + مسودة RLS.
 - P1-E: تم تطبيق RLS draft على مشروع Supabase dev (`xamxvqrvcnuhayhfrvjq`) بموافقة صريحة.
 - P2: تم تجهيز مسودة تصميم Catalog & Inventory (`docs/P2-CATALOG-INVENTORY-DESIGN-DRAFT.md`) بدون أي migration/DB apply.
+- P4-1: قيود يومية مركّبة متوازنة + ميزان مراجعة + كشف حساب تفصيلي محلي (مدير فقط)، بدون تغيير مخطط قاعدة البيانات.
 
 ## ما المتبقي لإغلاق P1
 - تنفيذ تحقق P1-E الوظيفي (signup/login/CRUD/audit/tenant isolation) — **مؤجل بقرار المستخدم**.

@@ -487,6 +487,22 @@ export const ACTIONS = [
     ],
   },
   {
+    id: "accounting.journal.compound", group: "accounting", title: "قيد يومي مركّب (حتى 3 أزواج)",
+    fields: [
+      { key: "entry_date", label: "التاريخ", type: "date" },
+      { key: "description", label: "البيان", type: "text" },
+      { key: "debit_account_id_1", label: "مدين 1", type: "account", required: true },
+      { key: "credit_account_id_1", label: "دائن 1", type: "account", required: true },
+      { key: "amount_1", label: "المبلغ 1", type: "number", required: true },
+      { key: "debit_account_id_2", label: "مدين 2 (اختياري)", type: "account" },
+      { key: "credit_account_id_2", label: "دائن 2 (اختياري)", type: "account" },
+      { key: "amount_2", label: "المبلغ 2 (اختياري)", type: "number", default: 0 },
+      { key: "debit_account_id_3", label: "مدين 3 (اختياري)", type: "account" },
+      { key: "credit_account_id_3", label: "دائن 3 (اختياري)", type: "account" },
+      { key: "amount_3", label: "المبلغ 3 (اختياري)", type: "number", default: 0 },
+    ],
+  },
+  {
     id: "hr.attendance.in", group: "hr", title: "تسجيل حضور",
     fields: [
       { key: "employee_id", label: "الموظف", type: "employee", required: true },
@@ -855,13 +871,47 @@ function executeModuleAction(db, actionId, b, actor, tenantId) {
     const amount = num(b.amount);
     const id = rid("journal");
     const no = nextNo("JE");
-    db.prepare(`insert into local_journal_entries(id,tenant_id,no,entry_date,debit,credit,description,status,created_at,updated_at)
-      values(?,?,?,?,?,?,?,'posted',?,?)`)
-      .run(id, tenantId, no, b.entry_date || nowIso().slice(0, 10), amount, amount, b.description, nowIso(), nowIso());
+    db.prepare(`insert into local_journal_entries(id,tenant_id,no,entry_date,debit,credit,description,status,debit_account_id,credit_account_id,currency_code,auto_posted,created_at,updated_at)
+      values(?,?,?,?,?,?,?,'posted',?,?,?,0,?,?)`)
+      .run(id, tenantId, no, b.entry_date || nowIso().slice(0, 10), amount, amount, b.description, b.debit_account_id, b.credit_account_id, qMeta(db, "currency_code"), nowIso(), nowIso());
     db.prepare("update local_accounts set balance=coalesce(balance,0)+?, updated_at=? where id=?").run(amount, nowIso(), b.debit_account_id);
     db.prepare("update local_accounts set balance=coalesce(balance,0)-?, updated_at=? where id=?").run(amount, nowIso(), b.credit_account_id);
     logActivity(db, actor, "accounting.journal.posted", "local_journal_entries", id, { no, amount, debit_account_id: b.debit_account_id, credit_account_id: b.credit_account_id });
     return { ok: true, id, no };
+  }
+  if (actionId === "accounting.journal.compound") {
+    const lineSpecs = [1, 2, 3].map((i) => ({
+      debit_account_id: b[`debit_account_id_${i}`],
+      credit_account_id: b[`credit_account_id_${i}`],
+      amount: num(b[`amount_${i}`]),
+    }));
+    const activeLines = lineSpecs.filter((l) => l.amount > 0 || l.debit_account_id || l.credit_account_id);
+    if (!activeLines.length) throw new CloudError("أضف سطرًا واحدًا على الأقل بمبلغ أكبر من صفر", 400);
+    const no = nextNo("JE");
+    const entryDate = b.entry_date || nowIso().slice(0, 10);
+    const ids = [];
+    let totalDebit = 0;
+    for (const l of activeLines) {
+      if (!(l.amount > 0)) throw new CloudError("كل سطر مفعّل يحتاج مبلغًا أكبر من صفر", 400);
+      if (!l.debit_account_id || !l.credit_account_id) throw new CloudError("لكل سطر حساب مدين وحساب دائن", 400);
+      if (l.debit_account_id === l.credit_account_id) throw new CloudError("الحسابان متطابقان في أحد الأسطر", 400);
+      const d = db.prepare("select 1 from local_accounts where id=? and is_active=1").get(l.debit_account_id);
+      const c = db.prepare("select 1 from local_accounts where id=? and is_active=1").get(l.credit_account_id);
+      if (!d || !c) throw new CloudError("أحد الحسابات غير موجود أو غير نشط", 400);
+      const id = rid("journal");
+      db.prepare(`insert into local_journal_entries(id,tenant_id,no,entry_date,debit,credit,description,status,debit_account_id,credit_account_id,currency_code,auto_posted,created_at,updated_at)
+        values(?,?,?,?,?,?,?,'posted',?,?,?,0,?,?)`)
+        .run(id, tenantId, no, entryDate, l.amount, l.amount, b.description || null, l.debit_account_id, l.credit_account_id, qMeta(db, "currency_code"), nowIso(), nowIso());
+      ids.push(id);
+      totalDebit += l.amount;
+    }
+    for (const l of activeLines) {
+      db.prepare("update local_accounts set balance=coalesce(balance,0)+?, updated_at=? where id=?").run(l.amount, nowIso(), l.debit_account_id);
+      db.prepare("update local_accounts set balance=coalesce(balance,0)-?, updated_at=? where id=?").run(l.amount, nowIso(), l.credit_account_id);
+    }
+    logActivity(db, actor, "accounting.journal.compound.posted", "local_journal_entries", ids[0],
+      { no, line_count: activeLines.length, total_debit: totalDebit, total_credit: totalDebit, entry_date: entryDate });
+    return { ok: true, id: ids[0], no, line_count: activeLines.length, total_debit: totalDebit, total_credit: totalDebit };
   }
 
   if (actionId === "hr.attendance.in" || actionId === "hr.attendance.out") {

@@ -377,10 +377,45 @@ async function loadReports(){
     const badge = $("repConsistency");
     if(badge){ badge.textContent = r.consistency?.ok ? 'اتساق: سليم' : 'اتساق: تحقق'; badge.className = 'badge ' + (r.consistency?.ok ? 'ok':'warn'); }
 
+    if(!r.limited) renderTrialBalance(r);
+
     setMsg('repMsg', 'تم تحديث التقارير محلياً ('+esc(r.range?.from||'')+' → '+esc(r.range?.to||'')+'). مصدر البيانات: المبيعات/المخزون/المحاسبة/CRM/HR المحلية.', true);
   } catch(e){
     setMsg('repMsg', e.message || 'تعذر تحميل التقارير', false);
   }
+}
+
+function renderTrialBalance(r){
+  const tb = r.accounting?.trial_balance || { rows:[], total_debit:0, total_credit:0, balanced:true };
+  const summary = $("repTrialSummary");
+  if(summary){ summary.textContent = 'ميزان المراجعة: ' + (tb.balanced ? 'متوازن ✓' : 'غير متوازن'); summary.className = 'badge ' + (tb.balanced ? 'ok':'warn'); }
+  const el = $("repTrialBalance");
+  if(el){
+    el.innerHTML = (tb.rows||[]).length ? tb.rows.map(x=>`<div class="item"><div><div class="name">${esc(x.code||'')} — ${esc(x.name||'')}</div><div class="meta">افتتاحي ${fmtMoney(x.opening_balance)} • سندات ${fmtMoney(x.voucher_delta)}</div></div><div class="meta">مدين ${fmtMoney(x.period_debit)} / دائن ${fmtMoney(x.period_credit)} → ${fmtMoney(x.closing_balance)}</div></div>`).join('')
+      + `<div class="item"><div class="name">الإجمالي</div><div class="meta">مدين ${fmtMoney(tb.total_debit)} / دائن ${fmtMoney(tb.total_credit)}</div></div>`
+      : '<div class="muted small">لا توجد حسابات بعد. أضف حسابات من شجرة الحسابات.</div>';
+  }
+  const sel = $("repLedgerAccount");
+  if(sel){
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">اختر حسابًا لكشفه...</option>' + (tb.rows||[]).map(x=>`<option value="${esc(x.id)}" ${x.id===prev?'selected':''}>${esc(x.code||'')} — ${esc(x.name||'')}</option>`).join('');
+  }
+}
+
+async function loadAccountLedger(){
+  const id = $("repLedgerAccount")?.value || '';
+  const el = $("repLedger");
+  if(!el) return;
+  if(!id){ el.innerHTML = '<div class="muted small">اختر حسابًا أولًا.</div>'; return; }
+  const from = $("repFrom")?.value || '';
+  const to = $("repTo")?.value || '';
+  try{
+    const r = await api('/api/reports/account-ledger?account_id='+encodeURIComponent(id)+'&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
+    const entries = r.entries||[];
+    el.innerHTML = `<div class="item"><div class="name">كشف ${esc(r.account?.code||'')} — ${esc(r.account?.name||'')}</div><div class="meta">افتتاحي ${fmtMoney(r.opening_balance)} → ختامي ${fmtMoney(r.closing_balance)}</div></div>`
+      + (entries.length ? entries.map(e=>`<div class="item"><div><div class="name">${esc(e.no||e.kind||'')} — ${esc(e.description||'')}</div><div class="meta">${esc(e.day||'')} • ${e.kind==='voucher'?'سند':'قيد'}</div></div><div class="meta">مدين ${fmtMoney(e.debit)} / دائن ${fmtMoney(e.credit)} → ${fmtMoney(e.balance)}</div></div>`).join('')
+        : '<div class="muted small">لا توجد حركات ضمن الفترة.</div>');
+  }catch(e){ el.innerHTML = '<div class="msg err">'+esc(e.message||'تعذر تحميل الكشف')+'</div>'; }
 }
 
 function printReports(){
@@ -399,6 +434,11 @@ function printReports(){
   w.document.write('</ul>');
   w.document.write('<h3>أفضل المنتجات</h3>'+rows(top,['name','qty','total']));
   w.document.write('<h3>أحدث المبيعات</h3>'+rows(recent,['day','invoice','total','currency']));
+  const tb = (r.tables?.trial_balance||[]).map(x=>({code:x.code, name:x.name, opening:fmtMoney(x.opening_balance), debit:fmtMoney(x.period_debit), credit:fmtMoney(x.period_credit), closing:fmtMoney(x.closing_balance)}));
+  if(tb.length){
+    w.document.write('<h3>ميزان المراجعة</h3>'+rows(tb,['code','name','opening','debit','credit','closing']));
+    w.document.write('<div>الإجمالي: مدين '+fmtMoney(r.accounting?.trial_balance?.total_debit)+' / دائن '+fmtMoney(r.accounting?.trial_balance?.total_credit)+'</div>');
+  }
   w.document.write('<p style="color:#666;font-size:12px">مصدر البيانات: قاعدة Tadber المحلية (SQLite). الفواتير القديمة تحتفظ بلقطة السعر وقت البيع.</p>');
   w.document.write('<script>window.print()<\/script></body></html>');
   w.document.close();
@@ -458,6 +498,7 @@ async function initModules() {
   $("modFilter").addEventListener("input", renderModuleTable);
   if ($("btnLoadReports")) $("btnLoadReports").onclick = () => loadReports();
   if ($("btnPrintReports")) $("btnPrintReports").onclick = () => printReports();
+  if ($("btnLoadLedger")) $("btnLoadLedger").onclick = () => loadAccountLedger();
   if ($("btnPublishStore")) $("btnPublishStore").onclick = () => publishStoreSnapshot();
   if ($("btnPullWebOrders")) $("btnPullWebOrders").onclick = () => pullWebOrders();
   // default report range: current month
