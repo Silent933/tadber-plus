@@ -132,7 +132,7 @@ export default function StorePage() {
                     <div style={{ fontSize: 12, color: "#666" }}>{it.sku || ""} {it.barcode ? " | " + it.barcode : ""}</div>
                     <div style={{ fontSize: 13 }}>{money(it.price)} {it.currency_code || currency} — <span style={{ color: avail > 0 ? "#1f6f43" : "#b00020" }}>{avail > 0 ? ("متوفر: " + avail) : "غير متوفر"}</span></div>
                   </div>
-                  <button disabled={avail <= 0} onClick={() => addToCart(it)} style={{ padding: "8px 12px", borderRadius: 8, border: 0, background: avail > 0 ? "#1f6f43" : "#ccc", color: "#fff" }}>إضافة</button>
+                  <button disabled={avail <= 0} onClick={() => addToCart(it)} style={{ padding: "10px 14px", minHeight: 40, borderRadius: 8, border: 0, background: avail > 0 ? "#1f6f43" : "#ccc", color: "#fff" }}>إضافة</button>
                 </div>
               );
             })}
@@ -152,7 +152,7 @@ export default function StorePage() {
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                   <input type="number" min={1} max={l.available_qty ?? 999999} value={l.qty} onChange={(e) => setQty(l.id, Number(e.target.value || 1))} style={{ width: 72, padding: 6 }} />
                   <div style={{ minWidth: 70, textAlign: "left" }}>{money(l.qty * l.price)}</div>
-                  <button onClick={() => removeLine(l.id)} style={{ padding: "6px 8px" }}>حذف</button>
+                  <button onClick={() => removeLine(l.id)} style={{ padding: "8px 10px", minHeight: 36 }}>حذف</button>
                 </div>
               </div>
             ))}

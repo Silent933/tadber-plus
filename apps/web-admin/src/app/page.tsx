@@ -11,6 +11,8 @@ const checklist = [
 ];
 
 export default async function HomePage() {
+  // Low-load mode (Option B): the store is the public entry point; legacy admin login stays disabled.
+  if (process.env.TADBER_WEB_ADMIN_ENABLED !== "1") redirect("/store");
   if (hasPublicSupabaseEnv()) {
     const ctx = await getSessionContext();
     if (ctx.authUser && ctx.profile) redirect("/app");
