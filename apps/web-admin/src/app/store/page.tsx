@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Item = { id: string; name: string; price: number; currency_code?: string; barcode?: string; sku?: string; available_qty?: number; image_url?: string };
 type CartLine = { id: string; name: string; price: number; qty: number; available_qty?: number; barcode?: string; sku?: string };
@@ -20,8 +20,11 @@ export default function StorePage() {
   const [submitting, setSubmitting] = useState(false);
   const [report, setReport] = useState<any>(null);
 
-  async function load(query?: string, barcode?: string) {
-    setLoading(true); setMsg(null);
+  const deepLinkHandled = useRef(false);
+  const barcodeAdded = useRef(false);
+
+  async function load(query?: string, barcode?: string, keepMessage = false) {
+    setLoading(true); if (!keepMessage) setMsg(null);
     try {
       const p = new URLSearchParams();
       if (barcode) p.set("barcode", barcode);
@@ -30,7 +33,10 @@ export default function StorePage() {
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.detail || data.error || "تعذر تحميل المنتجات");
       setItems(data.items || []);
-      if (barcode && (data.items || []).length === 1) addToCart(data.items[0]);
+      if (barcode && (data.items || []).length === 1 && !barcodeAdded.current) {
+        barcodeAdded.current = true;
+        addToCart(data.items[0]);
+      }
     } catch (e: any) { setMsg(e.message || "خطأ"); }
     finally { setLoading(false); }
   }
@@ -39,7 +45,14 @@ export default function StorePage() {
     try { const r = await fetch("/api/store/reports", { cache: "no-store" }); const d = await r.json(); if (d.ok) setReport(d.report); } catch {}
   }
 
-  useEffect(() => { load(); loadReport(); }, []);
+  useEffect(() => {
+    if (deepLinkHandled.current) return;
+    deepLinkHandled.current = true;
+    const barcode = (new URLSearchParams(window.location.search).get("barcode") || "").trim();
+    if (barcode) { setQ(barcode); load(undefined, barcode); }
+    else load();
+    loadReport();
+  }, []);
 
   function addToCart(item: Item) {
     setCart((prev) => {
@@ -79,7 +92,7 @@ export default function StorePage() {
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.detail || data.error || "تعذر إرسال الطلب");
       setMsg("تم استلام الطلب ✓ رقم: " + (data.order?.id || "").slice(0, 8) + " — سيتم التواصل معك للتأكيد.");
-      setCart([]); setNote(""); load(q); loadReport();
+      setCart([]); setNote(""); load(q, undefined, true); loadReport();
     } catch (e: any) { setMsg(e.message || "فشل إرسال الطلب"); }
     finally { setSubmitting(false); }
   }

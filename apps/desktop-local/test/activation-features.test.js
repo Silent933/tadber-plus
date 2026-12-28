@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -26,12 +27,23 @@ function sign(prefix, payload, privateKey) {
   return `${body}.${crypto.sign(null, Buffer.from(body, "utf8"), privateKey).toString("base64url")}`;
 }
 
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.on("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => resolve(p));
+    });
+  });
+}
+
 test("activation features and max_devices are enforced and updatable by signed command", { timeout: 30000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tadber-features-"));
   const dbPath = path.join(dir, "pos.sqlite");
   const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
   const spki = publicKey.export({ type: "spki", format: "der" }).toString("base64");
-  const port = 63000 + Math.floor(Math.random() * 3000);
+  const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const proc = spawn(process.execPath, [path.resolve(__dirname, "../src/server.js")], {
     cwd: path.resolve(__dirname, ".."),

@@ -1,4 +1,4 @@
-import { q } from "./db.js";
+import { q, transaction } from "./db.js";
 import { getSession, saveSession } from "./sync.js";
 import { authedFetch, CloudError } from "./cloud.js";
 import { resolveVariantPrice } from "./pricing.js";
@@ -100,16 +100,15 @@ export async function pullWebOrders(cfg, db, actor) {
     if (exists) continue;
     const lines = await authed(cfg, db, `/rest/v1/store_order_lines?select=id,order_id,variant_id,sku,barcode,name,qty,unit_price,line_total&order_id=eq.${encodeURIComponent(o.id)}`);
     const lineList = Array.isArray(lines) ? lines : [];
-    const tx = db.transaction(() => {
+    transaction(db, () => {
       db.prepare(`insert into local_web_orders(id,tenant_id,source,status,customer_name,customer_phone,customer_address,note,currency_code,total,payload_json,created_at,pulled_at)
-        values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        values(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         o.id, o.tenant_id || tenantId, o.source || "web_pwa", "new", o.customer_name, o.customer_phone, o.customer_address || null, o.note || null,
         o.currency_code || "SYP", num(o.total), JSON.stringify(o), o.created_at || nowIso(), nowIso()
       );
       const ins = db.prepare(`insert into local_web_order_lines(id,order_id,variant_id,sku,barcode,name,qty,unit_price,line_total) values(?,?,?,?,?,?,?,?,?)`);
       for (const l of lineList) ins.run(l.id, o.id, l.variant_id || null, l.sku || null, l.barcode || null, l.name || null, num(l.qty), num(l.unit_price), num(l.line_total));
     });
-    tx();
     // mark cloud as pulled (best effort; local is source of processing)
     try {
       await authed(cfg, db, `/rest/v1/store_orders?id=eq.${encodeURIComponent(o.id)}`, {
@@ -164,9 +163,13 @@ export function processWebOrderToLocalSale(db, orderId, actor) {
     source: "web_pwa",
     web_order_id: orderId,
   };
-  const result = recordLocalSale(db, payload, actor);
-  db.prepare("update local_web_orders set status='processed', processed_at=?, local_sale_id=? where id=?").run(nowIso(), result.local_sale_id, orderId);
-  logActivity(db, actor, "store.order.processed", "local_web_orders", orderId, { local_sale_id: result.local_sale_id, total: order.total });
-  return { ok: true, order_id: orderId, ...result };
+  const tenantId = q.getMeta(db, "tenant_id") || actor?.tenant_id || null;
+  const result = transaction(db, () => {
+    const sale = recordLocalSale(db, { ...payload, tenant_id: tenantId }, actor, tenantId);
+    db.prepare("update local_web_orders set status='processed', processed_at=?, local_sale_id=? where id=?").run(nowIso(), sale.id, orderId);
+    return sale;
+  });
+  logActivity(db, actor, "store.order.processed", "local_web_orders", orderId, { local_sale_id: result.id, total: order.total });
+  return { ok: true, order_id: orderId, local_sale_id: result.id, ...result };
 }
 

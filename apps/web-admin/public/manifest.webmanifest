@@ -1,11 +1,15 @@
 {
-  "name": "تَدبير — Tadber",
+  "name": "تَدبير — متجر خفيف",
   "short_name": "تَدبير",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "/app",
+  "start_url": "/store",
   "display": "standalone",
   "background_color": "#f7f7f5",
-  "theme_color": "#173f2b",
-  "description": "Tadber admin console with offline POS support"
+  "theme_color": "#1f6f43",
+  "description": "Tadber lightweight store PWA (catalog, barcode/QR scan, orders, reports snapshot)",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
 }
