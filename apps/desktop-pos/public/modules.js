@@ -380,7 +380,7 @@ async function loadReports(){
     const badge = $("repConsistency");
     if(badge){ badge.textContent = r.consistency?.ok ? 'اتساق: سليم' : 'اتساق: تحقق'; badge.className = 'badge ' + (r.consistency?.ok ? 'ok':'warn'); }
 
-    if(!r.limited){ renderIncomeStatement(r); renderTrialBalance(r); }
+    if(!r.limited){ renderIncomeStatement(r); renderBalanceSheet(r); renderTrialBalance(r); }
 
     setMsg('repMsg', 'تم تحديث التقارير محلياً ('+esc(r.range?.from||'')+' → '+esc(r.range?.to||'')+'). مصدر البيانات: المبيعات/المخزون/المحاسبة/CRM/HR المحلية.', true);
   } catch(e){
@@ -398,6 +398,18 @@ function renderIncomeStatement(r){
   const closed = r.accounting?.closed_period;
   const period = closed ? `<div class="item"><div class="name">فترة مقفلة تغطي النطاق</div><div class="meta">${esc(closed.name||'')} (${esc(closed.start_date||'')} → ${esc(closed.end_date||'')})</div></div>` : '';
   el.innerHTML = head + period + (rows.length ? rows.map(x=>`<div class="item"><div><div class="name">${esc(x.code||'')} — ${esc(x.name||'')}</div><div class="meta">${x.type==='revenue'?'إيراد':'مصروف'}</div></div><div class="meta">${fmtMoney(x.amount)}</div></div>`).join('') : '<div class="muted small">لا توجد قيود إيراد/مصروف ضمن الفترة (قد تكون البيانات ما زالت مصروفات فقط).</div>');
+}
+
+function renderBalanceSheet(r){
+  const b = r.accounting?.balance_sheet || {};
+  const el = $("repBalanceSheet");
+  if(!el) return;
+  el.innerHTML = `<div class="item"><div class="name">الأصول</div><div class="meta">${fmtMoney(b.assets)}</div></div>`
+    + `<div class="item"><div class="name">الخصوم</div><div class="meta">${fmtMoney(b.liabilities)}</div></div>`
+    + `<div class="item"><div class="name">حقوق الملكية</div><div class="meta">${fmtMoney(b.equity)}</div></div>`
+    + `<div class="item"><div class="name">صافي الدخل الجاري (ضمن حقوق الملكية)</div><div class="meta">${fmtMoney(b.net_income_from_accounts)}</div></div>`
+    + `<div class="item"><div class="name">الخصوم + حقوق الملكية</div><div class="meta"><b>${fmtMoney(b.liabilities_and_equity)}</b></div></div>`
+    + `<div class="item"><div class="name">الحالة</div><div class="meta">${b.balanced ? 'متوازنة ✓' : 'غير متوازنة'}</div></div>`;
 }
 
 function renderTrialBalance(r){
