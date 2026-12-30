@@ -320,72 +320,93 @@ async function loadReports(){
     window.__lastReport = r;
     const k = r.kpis || {};
     const cards = [
-      ['إجمالي المبيعات', fmtMoney(k.gross_sales||0) + ' ' + (r.currency_code||'')],
-      ['عدد الفواتير', k.sales_count||0],
-      ['متوسط الفاتورة', fmtMoney(k.avg_ticket||0)],
-      ['المحصل', fmtMoney(k.paid_sales||0)],
-      ['الخصومات', fmtMoney(k.discounts||0)],
-      ['الضريبة', fmtMoney(k.tax||0)],
-      ['الربح الإجمالي', fmtMoney(k.gross_profit||0)],
-      ['قيمة المخزون (بيع)', fmtMoney(k.stock_value_sell||0)],
-      ['نواقص المخزون', k.low_stock_count||0],
+      ['?????? ????????', fmtMoney(k.gross_sales||0) + ' ' + (r.currency_code||'')],
+      ['??? ????????', k.sales_count||0],
+      ['????? ????????', fmtMoney(k.avg_ticket||0)],
+      ['??????', fmtMoney(k.paid_sales||0)],
+      ['?????/??????? ??? ???????', fmtMoney(k.receivables_due||0)],
+      ['????????', fmtMoney(k.discounts||0)],
+      ['???????', fmtMoney(k.tax||0)],
+      ['???? ????? ????????', fmtMoney(k.gross_profit||0)],
+      ['???? ??????? (???)', fmtMoney(k.stock_value_sell||0)],
+      ['????? ???????', k.low_stock_count||0],
     ];
     if(!r.limited){
-      cards.push(['قيمة المخزون (تكلفة)', fmtMoney(k.stock_value_cost||0)]);
-      cards.push(['صافي الحركة النقدية', fmtMoney(k.net_cash_flow||0)]);
-      cards.push(['مقبوضات', fmtMoney(k.receipts||0)]);
-      cards.push(['مدفوعات', fmtMoney(k.payments||0)]);
-      cards.push(['العملاء (CRM)', k.contacts||0]);
-      cards.push(['عروض الأسعار المقبولة', (k.quotes_accepted||0)+' / '+(k.quotes||0)]);
-      cards.push(['الموظفون النشطون', k.employees_active||0]);
-      cards.push(['إيرادات (قيود)', fmtMoney(k.total_revenue||0)]);
-      cards.push(['مصروفات (قيود)', fmtMoney(k.total_expenses||0)]);
-      cards.push(['صافي الدخل (قيود)', fmtMoney(k.net_income||0)]);
-      cards.push(['إجمالي الرواتب', fmtMoney(k.payroll_total||0)]);
-      cards.push(['إشعارات/Outbox معلّق', (k.notifications||0)+' / '+(k.outbox_pending||0)]);
+      cards.push(['???? ??????? (?????)', fmtMoney(k.stock_value_cost||0)]);
+      cards.push(['???? ???????', fmtMoney(k.net_cash_flow||0)]);
+      cards.push(['?????????', fmtMoney(k.receipts||0)]);
+      cards.push(['?????????', fmtMoney(k.payments||0)]);
+      cards.push(['?????? ????????? (????? ?????)', fmtMoney(k.total_revenue||0)]);
+      cards.push(['?????? ????????? (????? ?????)', fmtMoney(k.total_expenses||0)]);
+      cards.push(['???? ?????', fmtMoney(k.net_income||0)]);
+      cards.push(['???? ????? CRM', k.contacts||0]);
+      cards.push(['???? ??????? ????????/????', (k.quotes_accepted||0)+' / '+(k.quotes||0)]);
+      cards.push(['?????? ?????', k.employees_active||0]);
+      cards.push(['?????? ???????', fmtMoney(k.payroll_total||0)]);
+      cards.push(['???????/Outbox ?????', (k.notifications||0)+' / '+(k.outbox_pending||0)]);
     }
-    $("repKpis").innerHTML = cards.map(([cap,val])=>`<div class="card"><div class="val">${esc(val)}</div><div class="cap">${esc(cap)}</div></div>`).join('');
+    $("repKpis").innerHTML = cards.map(([cap,val])=>`<div class=\"card\"><div class=\"val\">${esc(val)}</div><div class=\"cap\">${esc(cap)}</div></div>`).join('');
 
     $("repSalesByDay").innerHTML = repBarRows(r.charts?.sales_by_day||[], 'value','key', true);
     $("repTopProducts").innerHTML = repBarRows((r.charts?.top_products||[]).map(x=>({key:x.name||x.key, value:x.total, qty:x.qty})), 'value','key', true);
     $("repPayMix").innerHTML = repBarRows(r.charts?.payment_mix||[], 'value','key', true);
 
     const low = r.tables?.low_stock||[];
-    $("repLowStock").innerHTML = low.length ? low.map(x=>`<div class="item"><div><div class="name">${esc(x.name)}</div><div class="meta">${esc(x.warehouse||'')} ${x.sku?('| '+esc(x.sku)) : ''}</div></div><div class="meta">${esc(x.on_hand_qty)} / حد ${esc(x.min_qty)}</div></div>`).join('') : '<div class="muted small">لا توجد نواقص.</div>';
+    $("repLowStock").innerHTML = low.length ? low.map(x=>`<div class=\"item\"><div><div class=\"name\">${esc(x.name)}</div><div class=\"meta\">${esc(x.warehouse||'')} ${x.sku?('| '+esc(x.sku)) : ''}</div></div><div class="meta">${esc(x.on_hand_qty)} / ?? ${esc(x.min_qty)}</div></div>`).join('') : '<div class="muted small">?? ???? ?????.</div>';
 
     const sales = r.tables?.recent_sales||[];
-    $("repRecentSales").innerHTML = sales.length ? sales.map(x=>`<div class="item"><div><div class="name">${esc(x.local_invoice_no||x.id)}</div><div class="meta">${esc(x.day||'')} — ${esc(x.lines||0)} سطر</div></div><div class="meta">${fmtMoney(x.total)} ${esc(x.currency_code||'')}</div></div>`).join('') : '<div class="muted small">لا توجد مبيعات بالفترة.</div>';
+    $("repRecentSales").innerHTML = sales.length ? sales.map(x=>`<div class=\"item\"><div><div class=\"name\">${esc(x.local_invoice_no||x.id)}</div><div class=\"meta\">${esc(x.day||'')} ? ${esc(x.customer_name||'-')} ? ????? ${fmtMoney(x.due||0)}</div></div><div class=\"meta\">${fmtMoney(x.total)} ${esc(x.currency_code||'')}</div></div>`).join('') : '<div class="muted small">?? ???? ?????? ??? ??????.</div>';
 
     const ops = [];
-    ops.push(['المبيعات (كل الوقت)', fmtMoney(k.all_time_sales||0)+' '+(r.currency_code||'')]);
-    ops.push(['المرتجعات (عدد)', k.returns_count||0]);
-    ops.push(['حالة الاتساق', r.consistency?.ok ? 'سليم ✓' : 'يوجد تحذير']);
+    ops.push(['???????? (?? ?????)', fmtMoney(k.all_time_sales||0)+' '+(r.currency_code||'')]);
+    ops.push(['????????? (???)', k.returns_count||0]);
+    ops.push(['???? ???????', r.consistency?.ok ? '???? ?' : '???? ?????']);
     if(!r.limited){
-      ops.push(['قيود (مدين/دائن)', fmtMoney(k.journal_debit||0)+' / '+fmtMoney(k.journal_credit||0)]);
-      ops.push(['الأخطاء المعلقة بالمزامنة', k.outbox_error||0]);
-      ops.push(['عدد الإشعارات', k.notifications||0]);
+      ops.push(['?????? (????/????)', fmtMoney(k.journal_debit||0)+' / '+fmtMoney(k.journal_credit||0)]);
+      ops.push(['????? Outbox', k.outbox_error||0]);
+      ops.push(['??? ?????????', k.notifications||0]);
     }
-    $("repOps").innerHTML = ops.map(([a,b])=>`<div class="item"><div class="name">${esc(a)}</div><div class="meta">${esc(b)}</div></div>`).join('');
+    $("repOps").innerHTML = ops.map(([a,b])=>`<div class=\"item\"><div class=\"name\">${esc(a)}</div><div class=\"meta\">${esc(b)}</div></div>`).join('');
     $("repOps").innerHTML += '<div class="row" style="margin-top:8px">'
-      + '<button class="ghost" type="button" data-go="module/accounting.journals">القيود</button>'
-      + '<button class="ghost" type="button" data-go="module/inventory.stock">المخزون</button>'
-      + '<button class="ghost" type="button" data-go="module/crm.quotes">عروض الأسعار</button>'
-      + '<button class="ghost" type="button" data-go="module/hr.payroll">الرواتب</button>'
+      + '<button class="ghost" type="button" data-go="module/accounting.journals">??????</button>'
+      + '<button class="ghost" type="button" data-go="module/inventory.stock">???????</button>'
+      + '<button class="ghost" type="button" data-go="module/crm.quotes">???? ???????</button>'
+      + '<button class="ghost" type="button" data-go="module/hr.payroll">???????</button>'
       + '</div>';
     $("repOps").querySelectorAll('[data-go]').forEach(b=> b.onclick=()=>{ location.hash = '#'+b.getAttribute('data-go'); });
 
     const checks = r.consistency?.checks||[];
     const checksEl = $("repChecks");
-    if(checksEl) checksEl.innerHTML = checks.length ? checks.map(c=>`<div class="item"><div><div class="name">${esc(c.id)}</div><div class="meta">${esc(c.detail||'')}</div></div><span class="badge ${c.ok?'ok':'warn'}">${c.ok?'OK':'CHECK'}</span></div>`).join('') : '<div class="muted small">لا توجد فحوصات.</div>';
+    if(checksEl) checksEl.innerHTML = checks.length ? checks.map(c=>`<div class=\"item\"><div><div class=\"name\">${esc(c.id)}</div><div class=\"meta\">${esc(c.detail||'')}</div></div><span class=\"badge ${c.ok?'ok':'warn'}\">${c.ok?'OK':'CHECK'}</span></div>`).join('') : '<div class="muted small">?? ???? ????.</div>';
     const badge = $("repConsistency");
-    if(badge){ badge.textContent = r.consistency?.ok ? 'اتساق: سليم' : 'اتساق: تحقق'; badge.className = 'badge ' + (r.consistency?.ok ? 'ok':'warn'); }
+    if(badge){ badge.textContent = r.consistency?.ok ? '???????: ????' : '???????: ????'; badge.className = 'badge ' + (r.consistency?.ok ? 'ok':'warn'); }
 
+    renderAging(r);
+    renderCustomerStatements(r);
     if(!r.limited){ renderIncomeStatement(r); renderBalanceSheet(r); renderTrialBalance(r); }
 
     setMsg('repMsg', 'تم تحديث التقارير محلياً ('+esc(r.range?.from||'')+' → '+esc(r.range?.to||'')+'). مصدر البيانات: المبيعات/المخزون/المحاسبة/CRM/HR المحلية.', true);
   } catch(e){
     setMsg('repMsg', e.message || 'تعذر تحميل التقارير', false);
   }
+}
+
+function renderAging(r){
+  const aging = r.receivables?.buckets || r.charts?.ar_aging || [];
+  const el = $("repAging");
+  if(!el) return;
+  const total = (r.receivables?.total_due ?? r.kpis?.receivables_due ?? 0);
+  const head = '<div class="item"><div class="name">?????? ????? ????????</div><div class="meta"><b>'+fmtMoney(total)+'</b> '+esc(r.currency_code||'')+'</div></div>';
+  const rows = aging.map(b=>'<div class="item"><div class="name">'+esc(b.key||b.label)+'</div><div class="meta">'+fmtMoney(b.value||b.amount||0)+' ('+esc(b.count||0)+' ??????)</div></div>').join('');
+  const note = '<div class="muted small" style="margin-top:8px">??????: ????? ??? ????????? ??????? ???? ???????? ??????? (payments/payload). ???????? ??? ??????? ??????? ???? ???.</div>';
+  el.innerHTML = head + (rows || '<div class="muted small">?? ???? ??? ??? ??????.</div>') + note;
+}
+
+function renderCustomerStatements(r){
+  const rows = r.tables?.customer_statements || r.receivables?.statements || [];
+  const el = $("repCustomerStatements");
+  if(!el) return;
+  el.innerHTML = rows.length ? rows.slice(0,50).map(x=>'<div class="item"><div><div class="name">'+esc(x.customer_name||'-')+'</div><div class="meta">??????: '+esc(x.invoices||0)+' ? ??? ???: '+esc(x.last_day||'-')+'</div></div><div class="meta">?????? '+fmtMoney(x.gross)+' ? ????? '+fmtMoney(x.paid)+' ? ????? <b>'+fmtMoney(x.due)+'</b></div></div>').join('') : '<div class="muted small">?? ???? ?????? ?????/??? ??? ??????.</div>';
 }
 
 function renderIncomeStatement(r){

@@ -129,10 +129,18 @@ test("P4 accounting: compound balanced journal, trial balance and account ledger
     assert.equal(report.data.accounting.income_statement.total_revenue, 300);
     assert.equal(report.data.accounting.income_statement.total_expenses, 300);
     assert.equal(report.data.accounting.income_statement.net_income, 0);
+    // Legacy single-account voucher creates an intentional imbalance signal (no offsetting double-entry).
+    assert.equal(report.data.accounting.balance_sheet.balanced, false);
+    assert.ok(Math.abs(report.data.accounting.balance_sheet.assets - 500) < 0.01, 'assets should reflect posted account balances');
+    assert.equal(report.data.kpis.receivables_due, 0);
+    assert.ok(Array.isArray(report.data.tables.customer_statements));
+    assert.ok(Array.isArray(report.data.tables.aging));
     for (const id of ["journal.balanced", "journal.compound_balanced", "journal.accounts_attributed", "accounting.trial_balance", "accounting.income_statement"]) {
       const chk = report.data.consistency.checks.find((c) => c.id === id);
       assert.ok(chk && chk.ok, `check ${id} expected ok, got ${JSON.stringify(chk)}`);
     }
+    const bsChk = report.data.consistency.checks.find((c) => c.id === "accounting.balance_sheet");
+    assert.ok(bsChk && bsChk.ok === false, 'balance sheet should flag legacy single-sided voucher');
     const tbCash = report.data.tables.trial_balance.find((x) => x.id === cash);
     assert.equal(tbCash.period_debit, 300);
     assert.equal(tbCash.period_credit, 200);

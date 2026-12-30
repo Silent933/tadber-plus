@@ -18,9 +18,11 @@ function parseSale(row) {
   try { payload = JSON.parse(row.payload_json || "{}"); } catch {}
   const lines = Array.isArray(payload.lines) ? payload.lines : [];
   const total = num(payload.local_total ?? row.total ?? lines.reduce((s, l) => s + num(l.qty) * num(l.unit_price) - num(l.discount_amount) + num(l.tax_amount), 0));
-  const paid = Array.isArray(payload.payments) ? payload.payments.reduce((s, p) => s + num(p.amount), 0) : 0;
+  const paid = Array.isArray(payload.payments) ? payload.payments.reduce((s, p) => s + num(p.amount), 0) : Math.max(0, num(payload.paid_amount || payload.amount_paid || 0));
   const cost = lines.reduce((s, l) => s + (num(l.qty) * num(l.unit_cost || l.cost || 0)), 0);
-  return { ...row, payload, lines, total, paid, cost, day: isoDay(row.created_at), currency_code: row.currency_code || payload.currency_code || "SYP" };
+  const customer = String(payload.customer_name || payload.customer?.name || payload.contact_name || payload.contact?.name || "").trim() || "عميل نقدي/غير محدد";
+  const due = Math.max(0, +(total - paid).toFixed(2));
+  return { ...row, payload, lines, total, paid, cost, due, customer_name: customer, day: isoDay(row.created_at), currency_code: row.currency_code || payload.currency_code || "SYP" };
 }
 
 function getSales(db, { from, to } = {}) {
@@ -101,6 +103,52 @@ function getAccountingRows(db, from, to, limit = 5000) {
   return { accounts, vouchers, journals };
 }
 
+function daysBetween(a, b) {
+  const da = new Date(a + "T00:00:00Z").getTime();
+  const dbt = new Date(b + "T00:00:00Z").getTime();
+  if (!Number.isFinite(da) || !Number.isFinite(dbt)) return 0;
+  return Math.max(0, Math.floor((dbt - da) / 86400000));
+}
+
+function buildAging(sales, asOf) {
+  const buckets = [
+    { key: "current", label: "0-30 يوم", min: 0, max: 30, amount: 0, count: 0 },
+    { key: "d31_60", label: "31-60 يوم", min: 31, max: 60, amount: 0, count: 0 },
+    { key: "d61_90", label: "61-90 يوم", min: 61, max: 90, amount: 0, count: 0 },
+    { key: "d90p", label: "أكثر من 90 يوم", min: 91, max: 99999, amount: 0, count: 0 },
+  ];
+  const rows = [];
+  for (const s of sales) {
+    if (s.due <= 0.0001) continue;
+    const age = daysBetween(s.day, asOf);
+    const bucket = buckets.find((b) => age >= b.min && age <= b.max) || buckets[buckets.length - 1];
+    bucket.amount += s.due;
+    bucket.count += 1;
+    rows.push({
+      id: s.id, day: s.day, customer_name: s.customer_name, invoice: s.local_invoice_no || s.payload?.local_invoice_no || s.id.slice(0, 8),
+      total: s.total, paid: s.paid, due: s.due, age_days: age, bucket: bucket.label, currency_code: s.currency_code,
+    });
+  }
+  rows.sort((a, b) => b.age_days - a.age_days || b.due - a.due);
+  return { as_of: asOf, total_due: sum(rows, (r) => r.due), buckets, rows: rows.slice(0, 200) };
+}
+
+function buildCustomerStatements(sales) {
+  const m = new Map();
+  for (const s of sales) {
+    const key = s.customer_name || "عميل نقدي/غير محدد";
+    const prev = m.get(key) || { customer_name: key, invoices: 0, gross: 0, paid: 0, due: 0, last_day: s.day || "" };
+    prev.invoices += 1;
+    prev.gross += s.total;
+    prev.paid += s.paid;
+    prev.due += s.due;
+    if ((s.day || "") > prev.last_day) prev.last_day = s.day || prev.last_day;
+    m.set(key, prev);
+  }
+  return [...m.values()].map((r) => ({ ...r, gross: +r.gross.toFixed(2), paid: +r.paid.toFixed(2), due: +r.due.toFixed(2) }))
+    .sort((a, b) => b.due - a.due || b.gross - a.gross);
+}
+
 export function buildReports(db, opts = {}) {
   const today = new Date().toISOString().slice(0, 10);
   const from = opts.from || today.slice(0, 8) + "01";
@@ -120,6 +168,9 @@ export function buildReports(db, opts = {}) {
   const cogs = sum(sales, (s) => s.cost); // 0 when cost snapshots unavailable; still reported honestly
   const grossProfit = grossSales - cogs;
   const returnCount = returns.length;
+  const receivablesDue = sum(sales, (s) => s.due);
+  const aging = buildAging(sales, to);
+  const customerStatements = buildCustomerStatements(sales);
 
   // inventory
   const lowStock = stock.filter((r) => r.min_qty > 0 && r.on_hand_qty <= r.min_qty)
@@ -230,6 +281,7 @@ export function buildReports(db, opts = {}) {
   const incomePeriodDelta = sum(trialBalance.filter((r)=>r.type === "revenue" || r.type === "expense"), (r)=>r.period_debit - r.period_credit);
   checks.push({ id: "accounting.income_statement", ok: Math.abs(netIncome + incomePeriodDelta) < 0.01, detail: `revenue=${totalRevenue.toFixed(2)} expenses=${totalExpenses.toFixed(2)} net=${netIncome.toFixed(2)}` });
   checks.push({ id: "accounting.balance_sheet", ok: balanceSheet.balanced, detail: `assets=${balanceSheet.assets.toFixed(2)} liabilities+equity=${balanceSheet.liabilities_and_equity.toFixed(2)}` });
+  checks.push({ id: "receivables.consistent", ok: Math.abs(sum(customerStatements, (r)=>r.due) - receivablesDue) < 0.01, detail: `due=${receivablesDue.toFixed(2)}` });
   checks.push({ id: "stock.no_negative", ok: stock.every((r)=>r.on_hand_qty >= -0.0001), detail: `negative=${stock.filter((r)=>r.on_hand_qty < -0.0001).length}` });
   checks.push({ id: "pricing.snapshot_present", ok: sales.every((s)=> s.lines.every((l)=> !l.variant_id || l.price_snapshot || l.unit_price != null)), detail: `sales=${sales.length}` });
 
@@ -241,6 +293,7 @@ export function buildReports(db, opts = {}) {
     kpis: {
       gross_sales: grossSales,
       paid_sales: paidSales,
+      receivables_due: receivablesDue,
       sales_count: sales.length,
       avg_ticket: sales.length ? grossSales / sales.length : 0,
       discounts,
@@ -270,16 +323,19 @@ export function buildReports(db, opts = {}) {
       outbox_error: outboxError,
       all_time_sales: sum(allSales, (s)=>s.total),
     },
-    charts: { sales_by_day: salesByDay, top_products: topProducts, payment_mix: paymentMix },
+    charts: { sales_by_day: salesByDay, top_products: topProducts, payment_mix: paymentMix, ar_aging: aging.buckets.map((b)=>({ key: b.label, value: b.amount, count: b.count })) },
     tables: {
       low_stock: lowStock.slice(0, 20).map((r) => ({ name: r.variant_name || r.variant_id, sku: r.sku, warehouse: r.warehouse_name || r.warehouse_id, on_hand_qty: r.on_hand_qty, min_qty: r.min_qty, value_cost: r.stock_value_cost })),
-      recent_sales: sales.slice(0, 20).map((s) => ({ id: s.id, day: s.day, total: s.total, currency_code: s.currency_code, local_invoice_no: s.local_invoice_no || s.payload?.local_invoice_no || s.id.slice(0,8), lines: s.lines.length })),
+      recent_sales: sales.slice(0, 20).map((s) => ({ id: s.id, day: s.day, total: s.total, paid: s.paid, due: s.due, customer_name: s.customer_name, currency_code: s.currency_code, local_invoice_no: s.local_invoice_no || s.payload?.local_invoice_no || s.id.slice(0,8), lines: s.lines.length })),
+      customer_statements: customerStatements.slice(0, 100),
+      aging: aging.rows,
       accounts: accounts.slice(0, 30).map((a)=>({ code:a.code, name:a.name, type:a.type, balance:num(a.balance) })),
       vouchers: vouchers.slice(0, 20).map((v)=>({ id:v.id, no:v.no, type:v.type, amount:num(v.amount), voucher_date:v.voucher_date, description:v.description })),
       trial_balance: trialBalance.slice(0, 100),
       journal_lines: journalLines,
       income_statement: incomeRows.slice(0, 100),
     },
+    receivables: { ...aging, statements: customerStatements.slice(0, 100) },
     accounting: {
       trial_balance: { rows: trialBalance.slice(0, 100), total_debit: trialDebit, total_credit: trialCredit, balanced: Math.abs(trialDebit - trialCredit) < 0.01 && Math.abs(agg.unattributed) < 0.01 },
       income_statement: { rows: incomeRows.slice(0, 100), total_revenue: totalRevenue, total_expenses: totalExpenses, net_income: netIncome },

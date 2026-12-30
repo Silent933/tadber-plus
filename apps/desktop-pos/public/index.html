@@ -71,77 +71,60 @@
           </div>
           <div class="grid2">
             <div class="panel">
-              <h3>تنبيهات المخزون (أقل من الحد الأدنى)</h3>
-              <div id="dashLowStock" class="list small"></div>
-            </div>
-            <div class="panel">
-              <h3>وصول سريع</h3>
-              <div id="dashQuick" class="quick"></div>
-              <hr />
-              <h3>حالة الجهاز</h3>
-              <div id="dashStatus" class="muted small"></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Reports -->
-        <section id="view-reports" class="view" hidden>
-          <div class="view-head">
-            <h2>التقارير</h2>
-            <span class="muted small">تقارير مترابطة من نفس بيانات البيع/المخزون/المحاسبة/CRM/HR — محلية وسريعة.</span>
-          </div>
-          <div class="panel">
-            <div class="row">
-              <label>من تاريخ<input id="repFrom" type="date" /></label>
-              <label>إلى تاريخ<input id="repTo" type="date" /></label>
-              <button id="btnLoadReports" class="primary" type="button">تحديث التقارير</button>
-              <button id="btnPrintReports" class="ghost" type="button">طباعة/تصدير PDF</button>
-              <span id="repConsistency" class="badge"></span>
-            </div>
-            <div id="repMsg" class="msg"></div>
-          </div>
-          <div id="repKpis" class="cards"></div>
-          <div class="grid2">
-            <div class="panel">
-              <h3>المبيعات حسب اليوم</h3>
+              <h3>???????? ??? ?????</h3>
               <div id="repSalesByDay" class="list small"></div>
             </div>
             <div class="panel">
-              <h3>أفضل المنتجات</h3>
+              <h3>???? ???????? ??????</h3>
               <div id="repTopProducts" class="list small"></div>
             </div>
           </div>
           <div class="grid2">
             <div class="panel">
-              <h3>طرق الدفع</h3>
+              <h3>??? ?????</h3>
               <div id="repPayMix" class="list small"></div>
             </div>
             <div class="panel">
-              <h3>تنبيهات المخزون</h3>
+              <h3>??????? ???????</h3>
               <div id="repLowStock" class="list small"></div>
             </div>
           </div>
           <div class="grid2">
             <div class="panel">
-              <h3>أحدث المبيعات</h3>
+              <h3>???? ????????</h3>
               <div id="repRecentSales" class="list small"></div>
             </div>
             <div class="panel">
-              <h3>ملخص محاسبي/تشغيلي</h3>
+              <h3>???? ??????/??????</h3>
               <div id="repOps" class="list small"></div>
             </div>
           </div>
           <div class="panel manager-only">
-            <h3>فحص اتساق التقارير (تلقائي)</h3>
+            <h3>???? ????? ??????? (???? ????)</h3>
             <div id="repChecks" class="list small"></div>
           </div>
           <div class="panel manager-only">
-            <h3>قائمة الدخل (الإيرادات / المصروفات / الصافي)</h3>
+            <h3>????? ????? / ????????? ??? ??????? (?????? ?? ???????? ???????)</h3>
+            <div id="repAging" class="list small"></div>
+          </div>
+          <div class="panel manager-only">
+            <h3>??? ???? ????/??? (??? ?????? ?????? ??? ????????)</h3>
+            <div id="repCustomerStatements" class="list small"></div>
+          </div>
+          <div class="panel manager-only">
+            <h3>????? ????? (????????? / ????????? / ??????)</h3>
             <div id="repIncomeStatement" class="list small"></div>
           </div>
           <div class="panel manager-only">
-            <h3>الميزانية العمومية (مركز مالي مبسّط)</h3>
+            <h3>????????? ???????? (???? ???? ?????)</h3>
             <div id="repBalanceSheet" class="list small"></div>
+          </div>
+          <div class="panel manager-only">
+            <h3>????? ???????? ????? ??????? ??? ????</h3>
+            <div class="row" style="margin-bottom:10px">
+              <select id="repLedgerAccount" aria-label="???? ???? ???????"><option value="">???? ?????? ??????...</option></select>
+              <button id="btnLoadLedger" class="ghost" type="button">??? ???? ???????</button>
+              <span id="repTrialSummary" class="badge"></span>
           </div>
           <div class="panel manager-only">
             <h3>ميزان المراجعة وكشف الحساب</h3>
