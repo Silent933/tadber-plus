@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>تَدبير POS — تطبيق سطح المكتب</title>
+  <title>تدبير POS — تطبيق سطح المكتب</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -27,9 +27,12 @@
         <div class="side-logo">تَدبير <span class="side-tag">POS</span></div>
         <div id="sideTenant" class="side-tenant muted">يعمل محليًا</div>
       </div>
+      <div class="side-search-wrap">
+        <input id="sideSearch" class="side-search" type="search" placeholder="ابحث في القائمة..." aria-label="بحث في القائمة الجانبية" />
+      </div>
       <nav id="sideNav" class="side-nav"></nav>
       <div class="side-foot">
-        <div id="sideCloudHint" class="muted small manager-only" hidden>محلي فقط</div>
+        <div id="sideCloudHint" class="muted small manager-only" hidden>وضع محلي فقط — المزامنة اختيارية</div>
         <button id="btnLogout" class="side-btn" type="button">تسجيل الخروج</button>
       </div>
     </aside>
@@ -44,6 +47,8 @@
           </div>
         </div>
         <div class="top-actions">
+          <input id="mainSearch" class="main-search" type="search" placeholder="ابحث عن قسم أو صنف أو عملية..." aria-label="بحث سريع في التطبيق" autocomplete="off" />
+          <div id="mainSearchResults" class="search-results" hidden></div>
           <span id="actorBadge" class="badge"></span>
           <span id="syncBadge" class="badge">جاهز</span>
         </div>
@@ -74,7 +79,7 @@
                 <label>من عملة<input id="dashFxFrom" value="USD" dir="ltr" /></label>
                 <label>إلى عملة<input id="dashFxTo" value="SYP" dir="ltr" /></label>
                 <label>سعر الصرف<input id="dashFxRate" type="number" step="0.0001" min="0" /></label>
-                <button id="btnDashSaveFx" class="primary" type="button">حفظ سعر الصرف</button>
+                <button id="btnDashSaveFx" class="primary" type="button" title="يحفظ سعر الصرف للعمليات الجديدة فقط؛ تبقى الفواتير السابقة محتفظة بسعرها وقت البيع.">حفظ سعر الصرف (للعمليات الجديدة)</button>
               </div>
               <div id="dashFxMsg" class="msg"></div>
               <div id="dashFxList" class="list small"></div>
@@ -173,7 +178,7 @@
         <section id="view-pos" class="view" hidden>
           <div class="view-head">
             <h2>نقطة البيع (POS)</h2>
-            <span id="posLinkBadge" class="badge" aria-live="polite" title="يُحدَّث المخزون والقيد المحاسبي وطابور الإشعارات محليًا حسب القواعد النشطة">الربط: مخزون + قيد تلقائي + إشعارات</span>
+            <span id="posLinkBadge" class="badge" aria-live="polite" title="عند حفظ البيع: يُخصم المخزون تلقائيًا، ويُنشأ القيد المحاسبي تلقائيًا (حسب القواعد النشطة)، وتُضاف الإشعارات للطابور المحلي.">الربط المحلي: خصم المخزون + قيد محاسبي تلقائي + إشعارات</span>
             <span class="muted small">الحفظ محليًا فورًا، والمزامنة اختيارية عند الاتصال</span>
           </div>
           <div class="row">
@@ -275,24 +280,24 @@
 
           <div class="panel">
             <h3>الترخيص والتنشيط</h3>
-            <p class="muted small">استورد أمرًا موقّعًا (تحديث باقة/حد مستخدمين/صلاحيات، أو إلغاء/استعادة تنشيط). الأمر يعمل أوفلاين ويأتي من مالك النظام.</p>
+            <p class="muted small">استورد أمرًا موقّعًا (تحديث باقة/حد مستخدمين/صلاحيات، أو إلغاء/استعادة تنشيط). الأمر يعمل بدون إنترنت ويأتي من مالك النظام. اضغط زر «تطبيق أمر الترخيص الموقّع» بعد اللصق.</p>
             <div class="row">
               <label style="min-width:320px;flex:3">أمر موقّع (TDBR2...)<textarea id="licenseCommand" rows="2" dir="ltr" placeholder="TDBR2...." style="width:100%;border:1px solid #ccc;border-radius:8px;padding:8px;font-family:Consolas,monospace;font-size:12px"></textarea></label>
-              <button id="btnApplyCommand" class="primary">استيراد الأمر</button>
-              <button id="btnCheckPolicy" class="ghost">فحص السياسة السحابية</button>
+              <button id="btnApplyCommand" class="primary" title="يلصق ويطبّق أمر تنشيط/إلغاء/تحديث موقّع (TDBR2) بدون إنترنت.">تطبيق أمر الترخيص الموقّع</button>
+              <button id="btnCheckPolicy" class="ghost" title="يتحقق من خادم الترخيص عند توفر الإنترنت ويطبّق أي أمر موقّع صادر من المالك (تحديث/إلغاء/استعادة).">فحص أمر الترخيص من السحابة</button>
             </div>
             <div id="licenseMsg" class="msg"></div>
             <div id="activationInfo" class="muted small"></div>
           </div>
 
           <div class="panel">
-            <h3>ربط السحابة (للمزامنة عند الاتصال فقط)</h3>
-            <p class="muted small">إدخال بيانات Supabase Auth للمدير فقط. لا تُحفظ كلمة المرور في قاعدة البيانات المحلية. التشغيل اليومي لا يحتاج السحابة.</p>
+            <h3>ربط السحابة (اختياري — للمزامنة فقط)</h3>
+            <p class="muted small">اختياري. أدخل بيانات دخول المدير في Supabase فقط عند الرغبة بالمزامنة. لا تُحفظ كلمة المرور محليًا، والعمل اليومي يبقى محليًا بدون إنترنت.</p>
             <div class="row">
               <label>إيميل Supabase<input id="cloudEmail" type="email" dir="ltr" /></label>
               <label>كلمة المرور<input id="cloudPassword" type="password" dir="ltr" /></label>
-              <button id="btnCloudLogin" class="ghost">ربط / تسجيل دخول سحابي</button>
-              <button id="btnCloudLogout" class="ghost">فصل السحابة</button>
+              <button id="btnCloudLogin" class="ghost" title="يسجّل دخول المدير إلى السحابة لهذا الجهاز فقط لتمكين المزامنة.">ربط حساب السحابة</button>
+              <button id="btnCloudLogout" class="ghost" title="يفصل حساب السحابة عن هذا الجهاز (لا يحذف البيانات المحلية).">فصل حساب السحابة</button>
             </div>
             <div id="cloudStatus" class="muted small"></div>
             <div id="cloudMsg" class="msg"></div>
@@ -304,21 +309,21 @@
         <section id="view-store" class="view manager-only" hidden>
           <div class="view-head">
             <h2>المتجر الإلكتروني / طلبات الويب</h2>
-            <span class="muted small">وضع خفيف: نشر الكتالوج/التقارير يدوياً + سحب الطلبات يدوياً (لا تحميل مباشر مستمر على DB).</span>
+            <span class="muted small">وضع خفيف: تنشر الكتالوج وتسحب الطلبات بضغطة زر، بدون تحميل مستمر على الخادم.</span>
           </div>
           <div class="panel">
-            <h3>نشر للويب (يدوي)</h3>
-            <p class="muted small">ينشر لقطة منتجات/أسعار/توفر + لقطة تقارير مبسطة إلى السحابة (دفعات صغيرة). استخدمه بعد تحديث الأسعار/المخزون.</p>
+            <h3>نشر الكتالوج والتقارير للويب</h3>
+            <p class="muted small">يرسل نسخة من الأسعار والتوفر وتقارير مبسطة إلى المتجر الإلكتروني. استخدمه بعد تعديل الأسعار أو المخزون.</p>
             <div class="row">
-              <button id="btnPublishStore" class="primary" type="button">نشر الكتالوج + التقارير للويب</button>
-              <button id="btnPullWebOrders" class="ghost" type="button">سحب طلبات الويب</button>
+              <button id="btnPublishStore" class="primary" type="button" title="ينشر الأسعار والتوفر وتقارير مبسطة إلى المتجر الإلكتروني بضغطة واحدة.">نشر الكتالوج والتقارير للويب</button>
+              <button id="btnPullWebOrders" class="ghost" type="button" title="يسحب الطلبات الجديدة من المتجر الإلكتروني إلى هذا الجهاز لمعالجتها محليًا.">سحب طلبات الويب الجديدة</button>
               <span id="storeStatusBadge" class="badge">جاهز</span>
             </div>
             <div id="storeMsg" class="msg"></div>
           </div>
           <div class="panel">
             <h3>طلبات الويب المسحوبة</h3>
-            <p class="muted small">بعد السحب يمكنك "تحويل إلى فاتورة محلية" (يسجل البيع محلياً ويحدّث المخزون/التقارير/LOG محلياً بشكل ذري). التوفر على الويب يُمنع تلقائياً عندما ينفد.</p>
+            <p class="muted small">بعد السحب يمكنك تحويل الطلب إلى فاتورة محلية بضغطة واحدة (يسجّل البيع ويحدّث المخزون والتقارير وسجل العمليات محليًا). عند نفاد الكمية يُمنع الشراء من الويب تلقائيًا.</p>
             <div id="webOrdersList" class="list"></div>
           </div>
         </section>
@@ -326,19 +331,19 @@
         <section id="view-sync" class="view manager-only" hidden>
           <div class="view-head">
             <h2>المزامنة والسحابة</h2>
-            <span class="muted small">طابور العمليات المحلي (Outbox) وتعارضات المخزون</span>
+            <span class="muted small">الأحداث المحلية بانتظار المزامنة، وحالة الاتصال بالسحابة، وتعارضات المخزون</span>
           </div>
           <div class="panel">
             <div id="syncInfo" class="muted small"></div>
             <div class="row">
-              <button id="btnSync" class="ghost">مزامنة الآن</button>
-              <button id="btnSyncLogs" class="ghost">إرسال سجل العمليات للسحابة</button>
-              <button id="btnPullCatalog" class="ghost">سحب الكتالوج</button>
+              <button id="btnSync" class="ghost" title="يرسل الأحداث المحلية المعلّقة للسحابة ثم يسحب الكتالوج عند توفر الاتصال.">مزامنة الآن (رفع + سحب)</button>
+              <button id="btnSyncLogs" class="ghost" title="يرسل سجل العمليات المحلي (LOG) إلى السحابة للمراجعة.">إرسال سجل العمليات للسحابة</button>
+              <button id="btnPullCatalog" class="ghost" title="يسحب الأصناف/الأسعار من السحابة إلى هذا الجهاز.">سحب الكتالوج من السحابة</button>
             </div>
             <div id="syncMsg" class="msg"></div>
             <h3>توفر المزامنة حسب القسم</h3>
             <div id="cloudCaps" class="list small"></div>
-            <h3>Outbox</h3>
+            <h3>الأحداث المحلية بانتظار المزامنة</h3>
             <div id="outbox" class="list small"></div>
             <h3>تعارضات</h3>
             <div id="conflicts" class="list small"></div>

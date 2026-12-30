@@ -7,13 +7,21 @@
 .side-logo{font-size:21px;font-weight:700}
 .side-tag{font-size:11px;background:rgba(255,255,255,.18);border-radius:5px;padding:2px 6px;vertical-align:middle;margin-inline-start:4px}
 .side-tenant{color:rgba(255,255,255,.72);font-size:12px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.side-nav{display:flex;flex-direction:column;gap:14px;overflow-y:auto;flex:1;padding-inline-end:2px}
+.side-search-wrap{padding:0 4px}
+.side-search{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:8px;padding:7px 10px;font-size:12px;width:100%}
+.side-search::placeholder{color:rgba(255,255,255,.62)}
+.side-nav{display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;padding-inline-end:2px}
 .side-nav::-webkit-scrollbar{width:5px}.side-nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:9px}
-.side-group-title{font-size:11px;letter-spacing:.3px;opacity:.65;margin:0 0 6px 8px;font-weight:700}
-.side-group{display:flex;flex-direction:column;gap:2px}
-.side-link{display:block;color:#fff;text-decoration:none;padding:7px 9px;border-radius:7px;font-size:13px;background:rgba(255,255,255,.06);border:0;text-align:right;cursor:pointer;width:100%;font-family:inherit}
+.side-group-wrap{border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.04);overflow:hidden}
+.side-group-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 10px;background:transparent;color:#fff;border:0;text-align:right;cursor:pointer;font-family:inherit;font-size:13px;font-weight:700}
+.side-group-toggle:hover{background:rgba(255,255,255,.1)}
+.side-group-toggle .caret{font-size:11px;opacity:.7;transition:transform .15s}
+.side-group-wrap.open .side-group-toggle .caret{transform:rotate(180deg)}
+.side-group{display:flex;flex-direction:column;gap:3px;padding:0 8px 8px}
+.side-link{display:block;color:#fff;text-decoration:none;padding:7px 9px;border-radius:7px;font-size:12.5px;background:rgba(255,255,255,.06);border:0;text-align:right;cursor:pointer;width:100%;font-family:inherit}
 .side-link:hover{background:rgba(255,255,255,.14)}
 .side-link.active{background:#fff;color:var(--side);font-weight:700}
+.side-empty{font-size:12px;color:rgba(255,255,255,.7);padding:8px 10px}
 .side-foot{border-top:1px solid rgba(255,255,255,.16);padding-top:10px}
 .side-btn{width:100%;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:8px;font-size:13px;cursor:pointer}
 .side-btn:hover{background:rgba(255,255,255,.12)}
@@ -21,7 +29,17 @@
 .top{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
 .top-title{display:flex;gap:10px;align-items:center}
 .brand{font-weight:700;font-size:17px}.muted{color:var(--muted)}.small{font-size:12px}
-.top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:relative}
+.main-search{width:250px;max-width:38vw;padding:7px 12px;font-size:13px;border-radius:999px;background:#f7f9f7;border-color:#d7e2da}
+.search-results{position:absolute;top:calc(100% + 6px);left:0;width:360px;max-width:88vw;max-height:360px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.12);z-index:30;padding:6px}
+.search-results button{display:block;width:100%;text-align:right;background:transparent;border:0;padding:9px 10px;border-radius:7px;font-size:13px;color:var(--ink)}
+.search-results button:hover{background:#f1f6f2}
+.search-results .meta{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.search-results .empty{padding:10px;font-size:12px;color:var(--muted)}
+.msg.err,.badge.err,.log-details.sys-error{color:var(--danger)}
+.badge.err{background:#fff1f0;color:var(--danger);border-color:#f5c2c0}
+.msg.err{background:#fff6f5;border:1px solid #f5c2c0;border-radius:8px;padding:8px 10px;font-weight:700}
+.msg.ok{background:#eef8f1;border:1px solid #cfe7d8;border-radius:8px;padding:8px 10px}
 .badge{background:#eef7f1;color:var(--green);padding:6px 10px;border-radius:999px;font-size:12px;border:1px solid #cfe7d8}
 .badge.role{background:#eef2ff;color:#2b3a8c;border-color:#d7dff8}
 .badge.ok{background:#eaf7ee;color:#1f6f43;border-color:#bfe3ca}

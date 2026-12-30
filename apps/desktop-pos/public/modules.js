@@ -90,28 +90,66 @@ function navLink(id, label, kind = "view") {
   return `<button type="button" class="side-link" data-nav="${esc(href.slice(1))}">${esc(label)}</button>`;
 }
 
-function renderSidebar() {
-  const groups = [{ title: "الرئيسية", items: CORE_NAV.filter((x) => viewAllowed(x.id)).map((x) => navLink(x.id, x.label)) }];
+const OPEN_GROUPS = new Set();
+let sideQuery = "";
+
+function sidebarGroups() {
+  const groups = [{ key: "core", title: "الرئيسية", items: CORE_NAV.filter((x) => viewAllowed(x.id)).map((x) => ({ nav: x.id, label: x.label })) }];
   const byGroup = new Map();
-  for (const mod of moduleMeta.modules || []) {
+  for (const mod of moduleMeta?.modules || []) {
     if (!byGroup.has(mod.group)) byGroup.set(mod.group, []);
-    byGroup.get(mod.group).push(navLink(mod.id, mod.title, "module"));
+    byGroup.get(mod.group).push({ nav: `module/${mod.id}`, label: mod.title });
   }
-  for (const [g, items] of byGroup) groups.push({ title: GROUP_TITLES[g] || g, items });
+  for (const [g, items] of byGroup) groups.push({ key: g, title: GROUP_TITLES[g] || g, items });
   if (currentUser?.role === "manager") {
-    groups.push({ title: "الإدارة والتدقيق", items: MANAGER_NAV.filter((x) => viewAllowed(x.id)).map((x) => navLink(x.id, x.label)) });
+    groups.push({ key: "admin", title: "الإدارة والتدقيق", items: MANAGER_NAV.filter((x) => viewAllowed(x.id)).map((x) => ({ nav: x.id, label: x.label })) });
   }
-  $("sideNav").innerHTML = groups.map((g) => `<div class="side-group-wrap">
-    <p class="side-group-title">${esc(g.title)}</p>
-    <div class="side-group">${g.items.join("")}</div>
-  </div>`).join("");
+  return groups;
+}
+
+function renderSidebar() {
+  const groups = sidebarGroups();
+  const q = sideQuery.trim().toLowerCase();
+  const filtered = groups.map((g) => ({
+    ...g,
+    items: q ? g.items.filter((i) => i.label.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)) : g.items,
+  })).filter((g) => g.items.length);
+  $("sideNav").innerHTML = filtered.length ? filtered.map((g) => {
+    const open = q ? true : (OPEN_GROUPS.has(g.key) || g.items.some((i) => isActiveNav(i.nav)));
+    return `<div class="side-group-wrap ${open ? "open" : ""}" data-group="${esc(g.key)}">
+      <button type="button" class="side-group-toggle" data-toggle-group="${esc(g.key)}" aria-expanded="${open}">
+        <span>${esc(g.title)}</span><span class="caret">▼</span>
+      </button>
+      <div class="side-group" ${open ? "" : "hidden"}>${g.items.map((i) => navLink(i.nav, i.label)).join("")}</div>
+    </div>`;
+  }).join("") : '<div class="side-empty">لا يوجد قسم مطابق للبحث.</div>';
+  $("sideNav").querySelectorAll("[data-toggle-group]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-toggle-group");
+      if (OPEN_GROUPS.has(key)) OPEN_GROUPS.delete(key); else OPEN_GROUPS.add(key);
+      renderSidebar();
+    });
+  });
   $("sideNav").querySelectorAll("[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => {
       location.hash = "#" + btn.getAttribute("data-nav");
       $("sidebar").classList.remove("open");
     });
   });
-  $("sideTenant").textContent = (config.currency_code ? `العملة: ${config.currency_code} • ` : "") + "تشغيل محلي (Offline-first)";
+  $("sideTenant").textContent = (config.currency_code ? `العملة: ${config.currency_code} • ` : "") + "تشغيل محلي بدون إنترنت";
+}
+
+function isActiveNav(nav) {
+  return nav === activeView || nav === `module/${activeModuleId}`;
+}
+
+function initSidebarSearch() {
+  const el = $("sideSearch");
+  if (!el) return;
+  el.addEventListener("input", () => { sideQuery = el.value; renderSidebar(); });
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { el.value = ""; sideQuery = ""; renderSidebar(); }
+  });
 }
 
 function allViews() {
@@ -119,8 +157,18 @@ function allViews() {
 }
 
 function setActiveNav(key) {
+  const groupKey = (sidebarGroups().find((g) => g.items.some((i) => i.nav === key)) || {}).key;
+  if (groupKey) OPEN_GROUPS.add(groupKey);
   $("sideNav").querySelectorAll(".side-link").forEach((el) => {
     el.classList.toggle("active", el.getAttribute("data-nav") === key);
+  });
+  $("sideNav").querySelectorAll(".side-group-wrap").forEach((wrap) => {
+    const open = wrap.getAttribute("data-group") === groupKey || !!sideQuery.trim();
+    wrap.classList.toggle("open", open);
+    const body = wrap.querySelector(".side-group");
+    if (body) body.hidden = !open;
+    const toggle = wrap.querySelector(".side-group-toggle");
+    if (toggle) toggle.setAttribute("aria-expanded", String(open));
   });
 }
 
@@ -186,7 +234,7 @@ async function loadModuleRows() {
     renderDashboard();
     if (currentUser?.role === "manager") loadAudit().catch(() => {});
   } catch (e) {
-    setMsg("modMsg", e.message, false);
+    setMsg("modMsg", friendlyError(e.message, "تعذّر تحميل بيانات القسم"), false);
   }
 }
 
@@ -270,9 +318,9 @@ function openModuleForm({ mode, actionId = null, row = null }) {
       else if (mode === "edit") r = await api("/api/modules/" + encodeURIComponent(mod.id) + "/" + encodeURIComponent(row.id), { method: "PATCH", body });
       else r = await api("/api/modules/" + encodeURIComponent(mod.id), { method: "POST", body });
       $("modForm").hidden = true;
-      setMsg("modMsg", mode === "action" ? "تم تنفيذ الإجراء محليًا ✅" : "تم الحفظ محليًا ✅", true);
+      setMsg("modMsg", mode === "action" ? "تم تنفيذ الإجراء محليًا وتسجيله في سجل العمليات." : "تم الحفظ محليًا وتسجيله في سجل العمليات.", true);
       await loadModuleRows();
-    } catch (err) { setMsg("modMsg", err.message, false); }
+    } catch (err) { setMsg("modMsg", friendlyError(err.message, "تعذّر حفظ البيانات"), false); }
   };
 }
 
@@ -400,7 +448,7 @@ async function loadReports(){
     renderReportTables(r);
     setMsg('repMsg', 'تم تحديث التقارير محلياً ('+esc(r.range?.from||'الكل')+' → '+esc(r.range?.to||'الكل')+'). استخدم التبويبات والبحث لتصفية الجداول.', true);
   } catch(e){
-    setMsg('repMsg', e.message || 'تعذر تحميل التقارير', false);
+    setMsg('repMsg', friendlyError(e.message, 'تعذّر تحميل التقارير'), false);
   }
 }
 
@@ -457,7 +505,7 @@ function renderReportTables(r){
     const ops = [
       { label: "إجمالي المبيعات (كل الأوقات)", value: fmtMoney(k.all_time_sales||0) + ' ' + cur },
       { label: "المرتجعات (عدد)", value: k.returns_count||0 },
-      { label: "حالة الاتساق", value: r.consistency?.ok ? "سليم ✓" : "يحتاج مراجعة" },
+      { label: "حالة الاتساق", value: r.consistency?.ok ? "سليم" : "يحتاج مراجعة" },
       { label: "قيمة المخزون (بيع)", value: fmtMoney(k.stock_value_sell||0) },
       { label: "الخصومات", value: fmtMoney(k.discounts||0) },
       { label: "الضرائب", value: fmtMoney(k.tax||0) },
@@ -500,7 +548,7 @@ function renderReportTables(r){
       { warnIf: (row) => row.status === false, empty: "لا توجد فحوص." }
     );
     const badge = $("repConsistency");
-    if(badge){ badge.textContent = r.consistency?.ok ? 'الاتساق: سليم ✓' : 'الاتساق: يحتاج مراجعة'; badge.className = 'badge ' + (r.consistency?.ok ? 'ok':'warn'); }
+    if(badge){ badge.textContent = r.consistency?.ok ? 'الاتساق: سليم' : 'الاتساق: يحتاج مراجعة'; badge.className = 'badge ' + (r.consistency?.ok ? 'ok':'err'); }
 
     document.querySelectorAll("#repTabs .tab").forEach((b) => {
       const t = b.getAttribute("data-rep-tab");
@@ -552,7 +600,7 @@ function renderPayables(r){
       [{ key: "label", label: "فئة الاستحقاق" }, { key: "count", label: "عدد الفواتير", num: true }, { key: "amount", label: "المبلغ المستحق", money: true }],
       buckets,
       { total: { label: "الإجمالي", count: buckets.reduce((a, x) => a + Number(x.count || 0), 0), amount: p.total_due || 0 },
-        note: `إجمالي متأخر الاستحقاق: ${fmtMoney(p.overdue_due || 0)} حتى ${p.as_of || "اليوم"}. العمر محسوب من تاريخ الاستحقاق (due_date)؛ السداد يُوزَّع تلقائيًا على أقدم الفواتير ما لم تُحدَّد فاتورة، والبيانات محلية (SQLite).` }
+        note: `إجمالي المتأخر عن الاستحقاق: ${fmtMoney(p.overdue_due || 0)} حتى ${fmtShortTime(p.as_of) === "—" ? "اليوم" : fmtShortTime(p.as_of)}. يُحسب العمر من تاريخ الاستحقاق، ويُوزَّع السداد تلقائيًا على أقدم الفواتير ما لم تحدد فاتورة بعينها. البيانات محفوظة محليًا على هذا الجهاز.` }
     );
   }
   const billsEl = $("repApBills");
@@ -594,7 +642,7 @@ function renderPeriodClose(r){
   const status = closed
     ? `فترة مغلقة تغطي النطاق: ${closed.name || ""} (${closed.start_date || ""} → ${closed.end_date || ""})`
     : "لا توجد فترة مغلقة تغطي النطاق المحدد";
-  el.innerHTML = `<div class="rep-note">${esc(status)} • قيود الإغلاق المرحّلة للأرباح المحتجزة: ${c.posted ? `تم الترحيل ✓ (${c.entry_count} قيد، مدين ${fmtMoney(c.total_debit)} / دائن ${fmtMoney(c.total_credit)})` : "لم تُرحَّل بعد"}</div>`
+  el.innerHTML = `<div class="rep-note">${esc(status)} • قيود الإغلاق المرحّلة للأرباح المحتجزة: ${c.posted ? `تم الترحيل (${c.entry_count} قيد، مدين ${fmtMoney(c.total_debit)} / دائن ${fmtMoney(c.total_credit)})` : "لم تُرحَّل بعد"}</div>`
     + repTable(
       [{ key: "entry_date", label: "التاريخ" }, { key: "no", label: "الرقم" }, { key: "description", label: "البيان" }, { key: "debit", label: "مدين", money: true }, { key: "credit", label: "دائن", money: true }],
       c.entries || [],
@@ -629,14 +677,14 @@ function renderBalanceSheet(r){
     { label: "حقوق الملكية", value: fmtMoney(b.equity) },
     { label: "صافي الدخل الجاري (ضمن حقوق الملكية)", value: fmtMoney(b.net_income_from_accounts) },
     { label: "الخصوم + حقوق الملكية", value: fmtMoney(b.liabilities_and_equity) },
-    { label: "الحالة", value: b.balanced ? "متوازنة ✓" : "غير متوازنة" },
+    { label: "الحالة", value: b.balanced ? "متوازنة" : "غير متوازنة" },
   ], { warnIf: (row) => row.label === "الحالة" && !b.balanced });
 }
 
 function renderTrialBalance(r){
   const tb = r.accounting?.trial_balance || { rows:[], total_debit:0, total_credit:0, balanced:true };
   const summary = $("repTrialSummary");
-  if(summary){ summary.textContent = 'ميزان المراجعة: ' + (tb.balanced ? 'متوازن ✓' : 'غير متوازن'); summary.className = 'badge ' + (tb.balanced ? 'ok':'warn'); }
+  if(summary){ summary.textContent = 'ميزان المراجعة: ' + (tb.balanced ? 'متوازن' : 'غير متوازن — راجع القيود'); summary.className = 'badge ' + (tb.balanced ? 'ok':'err'); }
   const el = $("repTrialBalance");
   if(el){
     el.innerHTML = repTable(
@@ -664,7 +712,7 @@ async function loadAccountLedger(){
     const r = await api('/api/reports/account-ledger?account_id='+encodeURIComponent(id)+'&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
     window.__lastLedger = r;
     renderAccountLedgerTable(r);
-  }catch(e){ el.innerHTML = '<div class="msg err">'+esc(e.message||'تعذر تحميل الكشف')+'</div>'; }
+  }catch(e){ el.innerHTML = '<div class="msg err">'+esc(friendlyError(e.message, 'تعذّر تحميل كشف الحساب'))+'</div>'; }
 }
 
 function renderAccountLedgerTable(r){
@@ -721,7 +769,7 @@ function printReports(){
     }
     w.document.write(table('فحوص الاتساق', [{key:'id',label:'الفحص'},{key:'status',label:'النتيجة',status:{true:'سليم',false:'مراجعة'}},{key:'detail',label:'التفاصيل'}], (r.consistency?.checks||[]).map(x=>({id:x.id,status:x.ok,detail:x.detail||''}))));
   }
-  w.document.write('<p style="color:#666;font-size:12px">مصدر البيانات: قاعدة Tadber المحلية (SQLite). الفواتير القديمة تحتفظ بلقطة السعر وقت البيع.</p>');
+  w.document.write('<p style="color:#666;font-size:12px">مصدر البيانات: قاعدة البيانات المحلية على هذا الجهاز. تحتفظ الفواتير القديمة بسعر الصنف وقت البيع ولا تتأثر بتغيير أسعار الصرف لاحقًا.</p>');
   w.document.write('<script>window.print()<\/script></body></html>');
   w.document.close();
 }
@@ -735,7 +783,7 @@ async function loadStoreView(){
     const r = await api('/api/store/orders');
     renderWebOrders(r.items||[]);
     setMsg('storeMsg','جاهز. الطلبات المسحوبة: '+((r.items||[]).length), true);
-  }catch(e){ setMsg('storeMsg', e.message||'تعذر تحميل طلبات الويب', false); }
+  }catch(e){ setMsg('storeMsg', friendlyError(e.message, 'تعذّر تحميل طلبات الويب'), false); }
 }
 function renderWebOrders(items){
   const el=$('webOrdersList'); if(!el) return;
@@ -750,19 +798,19 @@ function renderWebOrders(items){
     b.disabled=true;
     try{
       const r = await api('/api/store/orders/process', {method:'POST', body: JSON.stringify({order_id:b.getAttribute('data-process')})});
-      setMsg('storeMsg', (r.duplicate?'الطلب محوّل مسبقاً.':'تم تحويل الطلب إلى فاتورة محلية.')+' sale='+ (r.local_sale_id||''), true);
+      setMsg('storeMsg', r.duplicate ? 'هذا الطلب محوّل مسبقًا إلى فاتورة محلية، لم يُكرَّر التسجيل.' : 'تم تحويل الطلب إلى فاتورة محلية وتحديث المخزون والتقارير.', true);
       renderWebOrders(r.items||[]);
       await refreshSync().catch(()=>{});
-    }catch(e){ setMsg('storeMsg', e.message||'فشل تحويل الطلب', false); b.disabled=false; }
+    }catch(e){ setMsg('storeMsg', friendlyError(e.message, 'تعذّر تحويل الطلب إلى فاتورة محلية'), false); b.disabled=false; }
   });
 }
 async function publishStoreSnapshot(){
   const btn=$('btnPublishStore'); if(btn) btn.disabled=true;
-  setMsg('storeMsg','جارٍ نشر الكتالوج/التقارير للويب...', true);
+  setMsg('storeMsg','جارٍ نشر الكتالوج والتقارير للمتجر الإلكتروني...', true);
   try{
     const r = await api('/api/store/publish-snapshot', {method:'POST', body:'{}'});
-    setMsg('storeMsg','تم النشر ✓ منتجات: '+(r.published||0)+' | عملة: '+(r.currency_code||''), true);
-  }catch(e){ setMsg('storeMsg', e.message||'فشل النشر (تحقق من إعداد السحابة/الجلسة)', false); }
+    setMsg('storeMsg','تم النشر بنجاح — المنتجات المنشورة: '+(r.published||0)+' | العملة: '+(r.currency_code||''), true);
+  }catch(e){ setMsg('storeMsg', friendlyError(e.message, 'تعذّر نشر الكتالوج — تحقق من ربط السحابة'), false); }
   finally{ if(btn) btn.disabled=false; }
 }
 async function pullWebOrders(){
@@ -771,12 +819,14 @@ async function pullWebOrders(){
   try{
     const r = await api('/api/store/pull-orders', {method:'POST', body:'{}'});
     renderWebOrders(r.items||[]);
-    setMsg('storeMsg','تم السحب ✓ جديد: '+(r.imported||0)+' / تم فحص: '+(r.checked||0), true);
-  }catch(e){ setMsg('storeMsg', e.message||'فشل سحب الطلبات', false); }
+    setMsg('storeMsg','تم سحب الطلبات — الجديدة: '+(r.imported||0)+' | المفحوصة: '+(r.checked||0), true);
+  }catch(e){ setMsg('storeMsg', friendlyError(e.message, 'تعذّر سحب طلبات الويب'), false); }
   finally{ if(btn) btn.disabled=false; }
 }
 async function initModules() {
   $("btnToggleNav").onclick = () => $("sidebar").classList.toggle("open");
+  initSidebarSearch();
+  initMainSearch();
   $("modFilter").addEventListener("input", renderModuleTable);
   if ($("btnLoadReports")) $("btnLoadReports").onclick = () => loadReports();
   if ($("btnPrintReports")) $("btnPrintReports").onclick = () => printReports();
@@ -806,7 +856,73 @@ async function initModules() {
   await navigateFromHash();
 }
 
+function friendlyError(raw, fallback = "تعذّر إتمام العملية") {
+  const msg = String(raw || "");
+  if (!msg) return fallback;
+  const rules = [
+    [/activation|تنشيط|مفتاح/i, "التطبيق غير مُنشَّط أو انتهى مفتاحه. راجع مالك النظام أو استورد أمر ترخيص جديدًا من الإعدادات."],
+    [/HTTP 401|انتهت الجلسة|غير مصرّح|unauthorized/i, "انتهت جلسة الدخول. سجّل الدخول من جديد للمتابعة."],
+    [/403|صلاحية|forbidden|manager only/i, "هذه العملية متاحة للمدير فقط."],
+    [/SQLITE_CONSTRAINT|UNIQUE constraint|FOREIGN KEY/i, "البيانات المدخلة مكررة أو مرتبطة بسجلات أخرى. تحقق من الحقول وحاول مجددًا."],
+    [/closed|فترة مغلقة|مغلقة/i, "لا يمكن تعديل هذه البيانات لأن الفترة المحاسبية مغلقة."],
+    [/insufficient|الكمية|المخزون غير كافٍ|out of stock/i, "الكمية المطلوبة غير متوفرة في المخزون."],
+    [/fetch|network|ECONNREFUSED| Failed to fetch|تعذّر الاتصال/i, "تعذّر الاتصال بالخادم المحلي. تأكد من تشغيل التطبيق ثم أعد المحاولة."],
+    [/HTTP 5\d\d|internal server/i, "حدث خطأ داخل نظام التطبيق المحلي. راجع سجل العمليات أو أعد التشغيل."],
+  ];
+  for (const [re, text] of rules) if (re.test(msg)) return text;
+  if (/^HTTP \d+$/.test(msg)) return `${fallback} (رمز الاستجابة ${msg.replace("HTTP ", "")})`;
+  return msg.replace(/\b(Error|TypeError|SyntaxError):\s*/gi, "").trim() || fallback;
+}
+
+function fmtShortTime(v) {
+  if (!v) return "—";
+  const s = String(v);
+  const m = s.match(/^\d{4}-\d{2}-\d{2}[T ](\d{2}:\d{2})/);
+  if (m) return s.slice(0, 10) + " " + m[1];
+  return s;
+}
+
+function initMainSearch() {
+  const input = $("mainSearch");
+  const box = $("mainSearchResults");
+  if (!input || !box) return;
+  let hits = [];
+  const close = () => { box.hidden = true; box.innerHTML = ""; };
+  const go = (nav) => { location.hash = "#" + nav; $("sidebar").classList.remove("open"); close(); input.value = ""; };
+  const run = async () => {
+    const q = input.value.trim();
+    if (!q) return close();
+    const needle = q.toLowerCase();
+    hits = [];
+    for (const g of sidebarGroups()) {
+      if (g.title.toLowerCase().includes(needle)) hits.push({ nav: g.items[0]?.nav, label: g.title, meta: "مجموعة أقسام" });
+      for (const i of g.items) if (i.label.toLowerCase().includes(needle)) hits.push({ nav: i.nav, label: i.label, meta: g.title });
+    }
+    if (currentUser?.role === "manager") {
+      try {
+        const r = await api("/api/modules/inventory.stock");
+        for (const v of (r.items || []).filter((x) => String(x.name || x.sku || "").toLowerCase().includes(needle)).slice(0, 6)) {
+          hits.push({ nav: "module/inventory.stock", label: `${v.name || v.sku} (${v.warehouse || "—"})`, meta: "أرصدة المخزون" });
+        }
+      } catch {}
+    }
+    hits = hits.slice(0, 12);
+    box.innerHTML = hits.length ? hits.map((h, idx) => `<button type="button" data-hit="${idx}">${esc(h.label)}<span class="meta">${esc(h.meta)}</span></button>`).join("") : '<div class="empty">لا توجد نتائج مطابقة.</div>';
+    box.hidden = false;
+    box.querySelectorAll("[data-hit]").forEach((b) => b.onclick = () => go(hits[Number(b.getAttribute("data-hit"))].nav));
+  };
+  let timer = null;
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 160); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { input.value = ""; close(); }
+    if (e.key === "Enter" && hits.length) go(hits[0].nav);
+  });
+  document.addEventListener("click", (e) => { if (!box.contains(e.target) && e.target !== input) close(); });
+}
+
 window.TadberModules = {
+  friendlyError,
+  fmtShortTime,
   init: initModules,
   refreshSummary: async () => { if (moduleMeta) await loadModuleMeta(); },
   refresh: async () => { await loadModuleMeta(); if (activeModuleId) await loadModuleRows(); else renderDashboard(); },
