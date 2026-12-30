@@ -3,7 +3,7 @@ import { CloudError } from "./cloud.js";
 import { logActivity } from "./audit.js";
 import { transaction } from "./db.js";
 import {
-  ensureLinkSchema, postAccountingForEvent, enqueueNotificationForEvent,
+  ensureLinkSchema, closedAccountingPeriod, postAccountingForEvent, enqueueNotificationForEvent,
   enqueueModuleSyncEvent, enqueueOutboxEvent, consumeStockBatches, recordLocalSale,
 } from "./links.js";
 
@@ -847,8 +847,13 @@ function executeModuleAction(db, actionId, b, actor, tenantId) {
   }
 
   const nextNo = (prefix) => `${prefix}-${Date.now().toString().slice(-8)}`;
+  const assertAccountingPeriodOpen = (day) => {
+    const closed = closedAccountingPeriod(db, tenantId, day);
+    if (closed) throw new CloudError(`الفترة المالية «${closed.name || closed.start_date}» مغلقة ولا تُقبل قيود أو سندات جديدة`, 409);
+  };
 
   if (actionId === "accounting.voucher") {
+    assertAccountingPeriodOpen(b.voucher_date);
     const acc = db.prepare("select * from local_accounts where id=?").get(b.account_id);
     if (!acc) throw new CloudError("الحساب غير موجود", 400);
     const amount = num(b.amount);
@@ -864,6 +869,7 @@ function executeModuleAction(db, actionId, b, actor, tenantId) {
     return { ok: true, id, no };
   }
   if (actionId === "accounting.journal") {
+    assertAccountingPeriodOpen(b.entry_date);
     if (b.debit_account_id === b.credit_account_id) throw new CloudError("الحسابان متطابقان", 400);
     const d = db.prepare("select 1 from local_accounts where id=?").get(b.debit_account_id);
     const c = db.prepare("select 1 from local_accounts where id=?").get(b.credit_account_id);
@@ -880,6 +886,7 @@ function executeModuleAction(db, actionId, b, actor, tenantId) {
     return { ok: true, id, no };
   }
   if (actionId === "accounting.journal.compound") {
+    assertAccountingPeriodOpen(b.entry_date);
     const lineSpecs = [1, 2, 3].map((i) => ({
       debit_account_id: b[`debit_account_id_${i}`],
       credit_account_id: b[`credit_account_id_${i}`],

@@ -338,6 +338,9 @@ async function loadReports(){
       cards.push(['العملاء (CRM)', k.contacts||0]);
       cards.push(['عروض الأسعار المقبولة', (k.quotes_accepted||0)+' / '+(k.quotes||0)]);
       cards.push(['الموظفون النشطون', k.employees_active||0]);
+      cards.push(['إيرادات (قيود)', fmtMoney(k.total_revenue||0)]);
+      cards.push(['مصروفات (قيود)', fmtMoney(k.total_expenses||0)]);
+      cards.push(['صافي الدخل (قيود)', fmtMoney(k.net_income||0)]);
       cards.push(['إجمالي الرواتب', fmtMoney(k.payroll_total||0)]);
       cards.push(['إشعارات/Outbox معلّق', (k.notifications||0)+' / '+(k.outbox_pending||0)]);
     }
@@ -377,12 +380,24 @@ async function loadReports(){
     const badge = $("repConsistency");
     if(badge){ badge.textContent = r.consistency?.ok ? 'اتساق: سليم' : 'اتساق: تحقق'; badge.className = 'badge ' + (r.consistency?.ok ? 'ok':'warn'); }
 
-    if(!r.limited) renderTrialBalance(r);
+    if(!r.limited){ renderIncomeStatement(r); renderTrialBalance(r); }
 
     setMsg('repMsg', 'تم تحديث التقارير محلياً ('+esc(r.range?.from||'')+' → '+esc(r.range?.to||'')+'). مصدر البيانات: المبيعات/المخزون/المحاسبة/CRM/HR المحلية.', true);
   } catch(e){
     setMsg('repMsg', e.message || 'تعذر تحميل التقارير', false);
   }
+}
+
+function renderIncomeStatement(r){
+  const stmt = r.accounting?.income_statement || { rows:[], total_revenue:0, total_expenses:0, net_income:0 };
+  const el = $("repIncomeStatement");
+  if(!el) return;
+  const rows = (stmt.rows||[]).filter(x=>Math.abs(Number(x.amount||0))>0.0001);
+  const head = `<div class="item"><div class="name">صافي الدخل</div><div class="meta"><b>${fmtMoney(stmt.net_income)}</b> ${esc(r.currency_code||'')}</div></div>`
+    + `<div class="item"><div class="name">إجمالي الإيرادات / المصروفات</div><div class="meta">${fmtMoney(stmt.total_revenue)} / ${fmtMoney(stmt.total_expenses)}</div></div>`;
+  const closed = r.accounting?.closed_period;
+  const period = closed ? `<div class="item"><div class="name">فترة مقفلة تغطي النطاق</div><div class="meta">${esc(closed.name||'')} (${esc(closed.start_date||'')} → ${esc(closed.end_date||'')})</div></div>` : '';
+  el.innerHTML = head + period + (rows.length ? rows.map(x=>`<div class="item"><div><div class="name">${esc(x.code||'')} — ${esc(x.name||'')}</div><div class="meta">${x.type==='revenue'?'إيراد':'مصروف'}</div></div><div class="meta">${fmtMoney(x.amount)}</div></div>`).join('') : '<div class="muted small">لا توجد قيود إيراد/مصروف ضمن الفترة (قد تكون البيانات ما زالت مصروفات فقط).</div>');
 }
 
 function renderTrialBalance(r){
@@ -434,6 +449,12 @@ function printReports(){
   w.document.write('</ul>');
   w.document.write('<h3>أفضل المنتجات</h3>'+rows(top,['name','qty','total']));
   w.document.write('<h3>أحدث المبيعات</h3>'+rows(recent,['day','invoice','total','currency']));
+  const inc = (r.tables?.income_statement||[]).filter(x=>Math.abs(Number(x.amount||0))>0.0001).map(x=>({code:x.code,name:x.name,type:x.type==='revenue'?'إيراد':'مصروف',amount:fmtMoney(x.amount)}));
+  if(inc.length || r.accounting?.income_statement){
+    w.document.write('<h3>قائمة الدخل</h3>');
+    w.document.write('<ul><li>إجمالي الإيرادات: '+fmtMoney(r.accounting?.income_statement?.total_revenue)+'</li><li>إجمالي المصروفات: '+fmtMoney(r.accounting?.income_statement?.total_expenses)+'</li><li>صافي الدخل: '+fmtMoney(r.accounting?.income_statement?.net_income)+'</li></ul>');
+    if(inc.length) w.document.write(rows(inc,['code','name','type','amount']));
+  }
   const tb = (r.tables?.trial_balance||[]).map(x=>({code:x.code, name:x.name, opening:fmtMoney(x.opening_balance), debit:fmtMoney(x.period_debit), credit:fmtMoney(x.period_credit), closing:fmtMoney(x.closing_balance)}));
   if(tb.length){
     w.document.write('<h3>ميزان المراجعة</h3>'+rows(tb,['code','name','opening','debit','credit','closing']));

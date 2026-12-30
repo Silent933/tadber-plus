@@ -7,6 +7,18 @@ const nowIso = () => new Date().toISOString();
 const rid = (p) => `${p}_${crypto.randomUUID()}`;
 const num = (v) => Number(v ?? 0) || 0;
 
+// A closed accounting period (status='closed', inclusive ISO dates) blocks further postings.
+export function closedAccountingPeriod(db, tenantId, day) {
+  const d = String(day || nowIso().slice(0, 10)).slice(0, 10);
+  if (!d) return null;
+  try {
+    return db.prepare(`select * from local_accounting_periods
+      where status='closed' and (tenant_id=? or tenant_id is null)
+        and start_date<=? and end_date>=?
+      order by start_date desc limit 1`).get(tenantId || null, d, d) || null;
+  } catch { return null; }
+}
+
 /**
  * Additive-only schema for cross-module links.
  * Never modifies existing POS/activation/auth tables.
@@ -81,6 +93,12 @@ export function postAccountingForEvent(db, actor, tenantId, { triggerType, sourc
   } catch { return []; }
   if (!rule) return [];
   if (rule.currency_code && currencyCode && String(rule.currency_code).toUpperCase() !== String(currencyCode).toUpperCase()) return [];
+  const closed = closedAccountingPeriod(db, tenantId, entryDate);
+  if (closed) {
+    logActivity(db, actor, "accounting.auto_posting.skipped_closed_period", "local_accounting_periods", closed.id,
+      { trigger_type: triggerType, source_type: sourceType, source_id: sourceId, period: closed.name });
+    return [];
+  }
   const eventKey = `accounting:${triggerType}:${sourceType}:${sourceId}:${rule.id}`;
   if (!markPosted(db, { eventKey, eventType: triggerType, sourceType, sourceId })) return [];
   const debit = db.prepare("select id, name from local_accounts where id=? and is_active=1").get(rule.debit_account_id);

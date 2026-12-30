@@ -155,6 +155,15 @@ export function buildReports(db, opts = {}) {
   const trialCredit = sum(trialBalance, (r)=>r.period_credit);
   const compoundGroups = [...agg.byNo.values()].filter((g)=>g.rows > 1);
   const compoundBalanced = compoundGroups.every((g)=>Math.abs(g.debit - g.credit) < 0.01);
+  const incomeRows = trialBalance.filter((r)=>r.type === "revenue" || r.type === "expense").map((r)=>({
+    id: r.id, code: r.code, name: r.name, type: r.type,
+    amount: r.type === "revenue" ? r.period_credit - r.period_debit : r.period_debit - r.period_credit,
+  }));
+  const totalRevenue = sum(incomeRows.filter((r)=>r.type === "revenue"), (r)=>r.amount);
+  const totalExpenses = sum(incomeRows.filter((r)=>r.type === "expense"), (r)=>r.amount);
+  const netIncome = totalRevenue - totalExpenses;
+  let closedPeriod = null;
+  try { closedPeriod = db.prepare("select * from local_accounting_periods where status='closed' and start_date<=? and end_date>=? order by start_date desc limit 1").get(to, from) || null; } catch {}
   const accountNames = new Map(accounts.map((a)=>[a.id, a.name]));
   const journalLines = journals.slice(0, 30).map((j)=>({
     id: j.id, no: j.no, entry_date: j.entry_date, description: j.description,
@@ -206,6 +215,8 @@ export function buildReports(db, opts = {}) {
   checks.push({ id: "journal.compound_balanced", ok: compoundBalanced, detail: `compound_groups=${compoundGroups.length}` });
   checks.push({ id: "journal.accounts_attributed", ok: Math.abs(agg.unattributed) < 0.01, detail: `unattributed=${agg.unattributed.toFixed(2)}` });
   checks.push({ id: "accounting.trial_balance", ok: Math.abs(trialDebit - trialCredit) < 0.01 && Math.abs(agg.unattributed) < 0.01, detail: `debit=${trialDebit.toFixed(2)} credit=${trialCredit.toFixed(2)}` });
+  const incomePeriodDelta = sum(trialBalance.filter((r)=>r.type === "revenue" || r.type === "expense"), (r)=>r.period_debit - r.period_credit);
+  checks.push({ id: "accounting.income_statement", ok: Math.abs(netIncome + incomePeriodDelta) < 0.01, detail: `revenue=${totalRevenue.toFixed(2)} expenses=${totalExpenses.toFixed(2)} net=${netIncome.toFixed(2)}` });
   checks.push({ id: "stock.no_negative", ok: stock.every((r)=>r.on_hand_qty >= -0.0001), detail: `negative=${stock.filter((r)=>r.on_hand_qty < -0.0001).length}` });
   checks.push({ id: "pricing.snapshot_present", ok: sales.every((s)=> s.lines.every((l)=> !l.variant_id || l.price_snapshot || l.unit_price != null)), detail: `sales=${sales.length}` });
 
@@ -233,6 +244,9 @@ export function buildReports(db, opts = {}) {
       journal_debit: journalDebit,
       journal_credit: journalCredit,
       trial_balance_balanced: Math.abs(trialDebit - trialCredit) < 0.01 && Math.abs(agg.unattributed) < 0.01,
+      total_revenue: totalRevenue,
+      total_expenses: totalExpenses,
+      net_income: netIncome,
       contacts,
       quotes,
       quotes_accepted: quotesAccepted,
@@ -251,9 +265,12 @@ export function buildReports(db, opts = {}) {
       vouchers: vouchers.slice(0, 20).map((v)=>({ id:v.id, no:v.no, type:v.type, amount:num(v.amount), voucher_date:v.voucher_date, description:v.description })),
       trial_balance: trialBalance.slice(0, 100),
       journal_lines: journalLines,
+      income_statement: incomeRows.slice(0, 100),
     },
     accounting: {
       trial_balance: { rows: trialBalance.slice(0, 100), total_debit: trialDebit, total_credit: trialCredit, balanced: Math.abs(trialDebit - trialCredit) < 0.01 && Math.abs(agg.unattributed) < 0.01 },
+      income_statement: { rows: incomeRows.slice(0, 100), total_revenue: totalRevenue, total_expenses: totalExpenses, net_income: netIncome },
+      closed_period: closedPeriod ? { id: closedPeriod.id, name: closedPeriod.name, start_date: closedPeriod.start_date, end_date: closedPeriod.end_date } : null,
       journal_lines: journalLines,
     },
     consistency: { ok: checks.every((c)=>c.ok), checks },

@@ -94,12 +94,12 @@ test("P4 accounting: compound balanced journal, trial balance and account ledger
     // Simple journal: cash 300 / sales 300
     assert.equal((await act("accounting.journal", { debit_account_id: cash, credit_account_id: sales, amount: 300 }, mgrToken)).status, 200);
 
-    // Compound journal: 2 pairs sharing one entry number, total 300 (200 cash/expense + 100 bank/expense)
+    // Compound journal: 2 pairs sharing one entry number, total 300 (expense paid from cash+bank)
     const compound = await act("accounting.journal.compound", {
       entry_date: new Date().toISOString().slice(0, 10),
       description: "قيد مركّب تجريبي",
-      debit_account_id_1: cash, credit_account_id_1: expense, amount_1: 200,
-      debit_account_id_2: bank, credit_account_id_2: expense, amount_2: 100,
+      debit_account_id_1: expense, credit_account_id_1: cash, amount_1: 200,
+      debit_account_id_2: expense, credit_account_id_2: bank, amount_2: 100,
     }, mgrToken);
     assert.equal(compound.status, 200);
     assert.equal(compound.data.line_count, 2);
@@ -126,28 +126,40 @@ test("P4 accounting: compound balanced journal, trial balance and account ledger
     assert.equal(report.data.accounting.trial_balance.balanced, true);
     assert.equal(report.data.accounting.trial_balance.total_debit, 600);
     assert.equal(report.data.accounting.trial_balance.total_credit, 600);
-    for (const id of ["journal.balanced", "journal.compound_balanced", "journal.accounts_attributed", "accounting.trial_balance"]) {
+    assert.equal(report.data.accounting.income_statement.total_revenue, 300);
+    assert.equal(report.data.accounting.income_statement.total_expenses, 300);
+    assert.equal(report.data.accounting.income_statement.net_income, 0);
+    for (const id of ["journal.balanced", "journal.compound_balanced", "journal.accounts_attributed", "accounting.trial_balance", "accounting.income_statement"]) {
       const chk = report.data.consistency.checks.find((c) => c.id === id);
       assert.ok(chk && chk.ok, `check ${id} expected ok, got ${JSON.stringify(chk)}`);
     }
     const tbCash = report.data.tables.trial_balance.find((x) => x.id === cash);
-    assert.equal(tbCash.period_debit, 500);
+    assert.equal(tbCash.period_debit, 300);
+    assert.equal(tbCash.period_credit, 200);
     assert.equal(tbCash.voucher_delta, 500);
-    assert.equal(tbCash.closing_balance, 1000);
+    assert.equal(tbCash.closing_balance, 600);
     assert.equal(tbCash.opening_balance, 0);
     const tbExpense = report.data.tables.trial_balance.find((x) => x.id === expense);
-    assert.equal(tbExpense.period_credit, 300);
-    assert.equal(tbExpense.closing_balance, -300);
-    assert.ok(report.data.tables.journal_lines.some((l) => l.no === compound.data.no && l.debit_account === "الصندوق" && l.credit_account === "المصروفات"));
+    assert.equal(tbExpense.period_debit, 300);
+    assert.equal(tbExpense.closing_balance, 300);
+    assert.ok(report.data.tables.journal_lines.some((l) => l.no === compound.data.no && l.debit_account === "المصروفات" && l.credit_account === "الصندوق"));
 
     // Account ledger: chronological running balance from opening to closing
     const ledger = await call("/api/reports/account-ledger?account_id=" + encodeURIComponent(cash), { token: mgrToken });
     assert.equal(ledger.status, 200);
     assert.equal(ledger.data.opening_balance, 0);
-    assert.equal(ledger.data.closing_balance, 1000);
+    assert.equal(ledger.data.closing_balance, 600);
     assert.equal(ledger.data.entries.length, 3); // 2 journals + 1 voucher
-    assert.equal(ledger.data.entries.at(-1).balance, 1000);
+    assert.equal(ledger.data.entries.at(-1).balance, 600);
     assert.equal((await call("/api/reports/account-ledger?account_id=missing", { token: mgrToken })).status, 404);
+
+    // Closed period blocks new postings (period close / إقفال فترة)
+    const today = new Date().toISOString().slice(0, 10);
+    const period = await call("/api/modules/accounting.periods", { method: "POST", token: mgrToken, body: { name: "فترة مغلقة", start_date: today, end_date: today, status: "closed" } });
+    assert.equal(period.status, 200);
+    assert.equal((await act("accounting.voucher", { type: "receipt", account_id: cash, amount: 10 }, mgrToken)).status, 409);
+    assert.equal((await act("accounting.journal", { debit_account_id: cash, credit_account_id: sales, amount: 10 }, mgrToken)).status, 409);
+    assert.equal((await act("accounting.journal.compound", { debit_account_id_1: cash, credit_account_id_1: sales, amount_1: 10 }, mgrToken)).status, 409);
 
     // Cashier cannot read ledger or full accounting report
     assert.equal((await call("/api/reports/account-ledger?account_id=" + encodeURIComponent(cash), { token: cashToken })).status, 403);
