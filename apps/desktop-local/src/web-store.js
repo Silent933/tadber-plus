@@ -143,12 +143,17 @@ export function processWebOrderToLocalSale(db, orderId, actor) {
   const lines = db.prepare("select * from local_web_order_lines where order_id=?").all(orderId);
   if (!lines.length) throw new CloudError("Web order has no lines", 400);
   const currency = order.currency_code || q.getMeta(db, "currency_code") || "SYP";
+  const warehouseId = q.getMeta(db, "warehouse_id")
+    || db.prepare("select id from local_warehouses where is_default=1 and is_active=1 order by updated_at desc limit 1").get()?.id
+    || db.prepare("select warehouse_id from local_stock where on_hand_qty<>0 order by updated_at desc limit 1").get()?.warehouse_id
+    || db.prepare("select id from local_warehouses where is_active=1 order by updated_at desc limit 1").get()?.id
+    || null;
   const payload = {
     idempotency_key: `web_order:${orderId}`,
     currency_code: currency,
     customer_name: order.customer_name || null,
     note: `Web order ${orderId} ${order.customer_phone || ""}`.trim(),
-    warehouse_id: q.getMeta(db, "warehouse_id") || null,
+    warehouse_id: warehouseId,
     branch_id: q.getMeta(db, "branch_id") || null,
     terminal_id: q.getMeta(db, "terminal_id") || null,
     lines: lines.map((l) => ({

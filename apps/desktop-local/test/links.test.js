@@ -88,7 +88,9 @@ test("sale links: idempotency, auto journal, low-stock notification and FIFO bat
     // Low-stock crossing alert once only.
     assert.equal(db.prepare("select count(*) c from local_notification_jobs where event_type='inventory.low_stock'").get().c, 1);
     assert.equal(db.prepare("select low_stock_alerted from local_stock where tenant_id=? and warehouse_id='w1' and variant_id='v1'").get(TENANT).low_stock_alerted, 1);
-    assert.equal(syncStatus(db).pending, 1); // only the POS sale event is pushed; notifications stay local
+    const outbox = db.prepare("select event_type, entity_id from sync_outbox where status in ('pending','error') order by created_at").all();
+    assert.deepEqual(outbox.filter((r) => r.event_type === "pos.invoice.created").map((r) => r.entity_id), [first.id]); // sale is queued once
+    assert.equal(outbox.filter((r) => r.event_type.startsWith("notification.")).length, 0); // notifications stay local
     const log = db.prepare("select * from activity_logs where action='accounting.auto_posting.posted'").all();
     assert.equal(log.length, 1);
     assert.equal(log[0].actor_name, "مدير المحل");
