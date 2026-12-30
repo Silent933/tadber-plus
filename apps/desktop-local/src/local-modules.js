@@ -188,6 +188,49 @@ export const MODULES = [
     columns: ["name", "trigger_type", "debit_account_id", "credit_account_id", "currency_code", "is_active"],
   },
 
+  // ---------- Purchases / Payables (local-first) ----------
+  {
+    id: "purchases.suppliers", group: "purchases", title: "الموردون", table: "local_suppliers",
+    role: "manager", writeRole: "manager", editable: true,
+    fields: [
+      { key: "name", label: "اسم المورد", type: "text", required: true },
+      { key: "phone", label: "الهاتف", type: "text" },
+      { key: "email", label: "البريد الإلكتروني", type: "text" },
+      { key: "company", label: "الشركة", type: "text" },
+      { key: "opening_balance", label: "رصيد افتتاحي مستحق", type: "number", default: 0 },
+      { key: "is_active", label: "نشط", type: "bool", default: true },
+    ],
+    columns: ["name", "phone", "company", "opening_balance", "is_active"],
+  },
+  {
+    id: "purchases.bills", group: "purchases", title: "فواتير الموردين / المشتريات", table: "local_supplier_bills",
+    role: "manager", writeRole: "manager", editable: true,
+    fields: [
+      { key: "no", label: "رقم الفاتورة", type: "text" },
+      { key: "supplier_id", label: "المورد", type: "supplier", required: true },
+      { key: "bill_date", label: "تاريخ الفاتورة", type: "date" },
+      { key: "due_date", label: "تاريخ الاستحقاق", type: "date" },
+      { key: "total", label: "الإجمالي", type: "number", required: true },
+      { key: "currency_code", label: "العملة" },
+      { key: "notes", label: "ملاحظات", type: "text" },
+    ],
+    columns: ["no", "supplier", "bill_date", "due_date", "total", "currency_code", "notes"],
+  },
+  {
+    id: "purchases.payments", group: "purchases", title: "سداد الموردين", table: "local_supplier_payments",
+    role: "manager", writeRole: "manager", editable: false,
+    fields: [
+      { key: "no", label: "رقم السند", type: "text" },
+      { key: "supplier_id", label: "المورد", type: "supplier" },
+      { key: "bill_id", label: "الفاتورة (اختياري)", type: "bill" },
+      { key: "payment_date", label: "تاريخ السداد", type: "date" },
+      { key: "amount", label: "المبلغ", type: "number" },
+      { key: "method_name", label: "طريقة الدفع", type: "text" },
+      { key: "notes", label: "ملاحظات", type: "text" },
+    ],
+    columns: ["no", "supplier", "bill", "payment_date", "amount", "method_name", "notes"],
+  },
+
   // ---------- CRM ----------
   {
     id: "crm.contacts", group: "crm", title: "جهات الاتصال والعملاء", table: "local_crm_contacts",
@@ -503,6 +546,24 @@ export const ACTIONS = [
     ],
   },
   {
+    id: "accounting.close-period", group: "accounting", title: "إغلاق فترة وتحويل النتيجة للأرباح المحتجزة",
+    fields: [
+      { key: "period_id", label: "الفترة المالية (مغلقة)", type: "period", required: true },
+      { key: "retained_earnings_account_id", label: "حساب الأرباح المحتجزة", type: "account", required: true },
+    ],
+  },
+  {
+    id: "purchases.payment", group: "purchases", title: "تسجيل سداد مورد",
+    fields: [
+      { key: "supplier_id", label: "المورد", type: "supplier", required: true },
+      { key: "bill_id", label: "فاتورة محددة (اختياري — وإلا الأقدم استحقاقًا)", type: "bill" },
+      { key: "amount", label: "المبلغ", type: "number", required: true },
+      { key: "payment_date", label: "تاريخ السداد", type: "date" },
+      { key: "method_name", label: "طريقة الدفع", type: "text", default: "cash" },
+      { key: "notes", label: "ملاحظات", type: "text" },
+    ],
+  },
+  {
     id: "hr.attendance.in", group: "hr", title: "تسجيل حضور",
     fields: [
       { key: "employee_id", label: "الموظف", type: "employee", required: true },
@@ -656,6 +717,8 @@ export function enrichModuleRows(db, moduleId, rows) {
   const contacts = nameMap(db, "local_crm_contacts");
   const employees = nameMap(db, "local_hr_employees", "full_name");
   const accounts = nameMap(db, "local_accounts");
+  const suppliers = nameMap(db, "local_suppliers");
+  const bills = nameMap(db, "local_supplier_bills", "no");
   return rows.map((r) => ({
     ...r,
     warehouse: r.warehouse || wh.get(r.warehouse_id) || r.from_warehouse || r.to_warehouse || "-",
@@ -664,11 +727,20 @@ export function enrichModuleRows(db, moduleId, rows) {
     variant: r.variant || variants.get(r.variant_id) || "-",
     name: r.name || variants.get(r.variant_id) || "-",
     contact: r.contact || contacts.get(r.contact_id) || "-",
+    supplier: r.supplier || suppliers.get(r.supplier_id) || "-",
+    bill: r.bill || bills.get(r.bill_id) || r.bill_id || "-",
     employee: r.employee || employees.get(r.employee_id) || "-",
     account: r.account || accounts.get(r.account_id) || "-",
     is_active: r.is_active === 0 || r.is_active === false ? false : r.is_active === 1 || r.is_active === true ? true : r.is_active,
     is_default: r.is_default === 1 || r.is_default === true,
   }));
+}
+
+function assertRowDateOpen(db, table, fields) {
+  const dayField = table === "local_supplier_bills" ? "bill_date" : table === "local_supplier_payments" ? "payment_date" : null;
+  if (!dayField || !fields[dayField]) return;
+  const closed = closedAccountingPeriod(db, fields.tenant_id ?? null, fields[dayField]);
+  if (closed) throw new CloudError(`الفترة المالية «${closed.name || closed.start_date}» مغلقة ولا تُقبل فواتير أو سدادات جديدة`, 409);
 }
 
 export function createModuleRow(db, moduleId, body, actor, tenantId) {
@@ -679,6 +751,7 @@ export function createModuleRow(db, moduleId, body, actor, tenantId) {
     if (f.required && (body[f.key] === undefined || body[f.key] === "")) throw new CloudError(`حقل مطلوب: ${f.label}`, 400);
     fields[f.key] = normalizeValue(f, body[f.key]);
   }
+  assertRowDateOpen(db, mod.table, { ...fields, tenant_id: tenantId });
   const keys = Object.keys(fields);
   const id = rid(mod.id.replace(/\W+/g, "_").slice(0, 24));
   const now = nowIso();
@@ -703,6 +776,7 @@ export function updateModuleRow(db, moduleId, id, body, actor) {
   }
   const keys = Object.keys(fields);
   if (!keys.length) throw new CloudError("لا توجد حقول للتحديث", 400);
+  assertRowDateOpen(db, mod.table, { ...before, ...fields });
   const updatedAt = nowIso();
   return transaction(db, () => {
     db.prepare(`update ${mod.table} set ${keys.map((k) => `${k}=?`).join(",")}, updated_at=?, local_dirty=1 where id=?`)
@@ -920,6 +994,69 @@ function executeModuleAction(db, actionId, b, actor, tenantId) {
       { no, line_count: activeLines.length, total_debit: totalDebit, total_credit: totalDebit, entry_date: entryDate });
     return { ok: true, id: ids[0], no, line_count: activeLines.length, total_debit: totalDebit, total_credit: totalDebit };
   }
+  if (actionId === "accounting.close-period") {
+    const period = db.prepare("select * from local_accounting_periods where id=?").get(b.period_id);
+    if (!period) throw new CloudError("الفترة المالية غير موجودة", 400);
+    if (period.status !== "closed") throw new CloudError("يجب إغلاق الفترة أولًا من «الفترات المالية»", 409);
+    const retained = db.prepare("select * from local_accounts where id=? and is_active=1").get(b.retained_earnings_account_id);
+    if (!retained) throw new CloudError("حساب الأرباح المحتجزة غير موجود أو غير نشط", 400);
+    if (!["equity", "liability"].includes(retained.type)) throw new CloudError("حساب الأرباح المحتجزة يجب أن يكون من نوع حقوق ملكية أو خصوم", 400);
+    const prefix = `${period.id}:`;
+    const done = db.prepare("select no from local_journal_entries where source_type='period_close' and substr(coalesce(source_id,''),1,?)=? limit 1")
+      .get(prefix.length, prefix);
+    if (done) return { ok: true, duplicate: true, no: done.no, line_count: 0, total_debit: 0, total_credit: 0 };
+    const pnlAccounts = db.prepare("select * from local_accounts where type in ('revenue','expense') and is_active=1 and abs(coalesce(balance,0)) > 0.0001").all();
+    if (!pnlAccounts.length) return { ok: true, no: null, line_count: 0, total_debit: 0, total_credit: 0, net_income: 0 };
+    const no = nextNo("CLS");
+    const entryDate = period.end_date || nowIso().slice(0, 10);
+    const ids = [];
+    let totalDebit = 0, totalCredit = 0, creditToRetained = 0;
+    for (const acc of pnlAccounts) {
+      const bal = num(acc.balance);
+      const isCreditBalance = bal < 0;
+      const amount = Math.abs(bal);
+      const debitAcc = isCreditBalance ? acc.id : retained.id;
+      const creditAcc = isCreditBalance ? retained.id : acc.id;
+      const id = rid("journal");
+      db.prepare(`insert into local_journal_entries
+        (id,tenant_id,no,entry_date,debit,credit,description,status,source_type,source_id,debit_account_id,credit_account_id,currency_code,auto_posted,created_at,updated_at)
+        values(?,?,?,?,?,?,?,'posted','period_close',?,?,?,?,0,?,?)`)
+        .run(id, tenantId, no, entryDate, amount, amount,
+          `إغلاق الفترة «${period.name || period.start_date}» — ${acc.name || acc.code}`,
+          `${period.id}:${acc.id}`, debitAcc, creditAcc, qMeta(db, "currency_code"), nowIso(), nowIso());
+      db.prepare("update local_accounts set balance=coalesce(balance,0)+?, updated_at=? where id=?").run(amount, nowIso(), debitAcc);
+      db.prepare("update local_accounts set balance=coalesce(balance,0)-?, updated_at=? where id=?").run(amount, nowIso(), creditAcc);
+      ids.push(id);
+      totalDebit += amount;
+      totalCredit += amount;
+      creditToRetained += isCreditBalance ? amount : -amount;
+    }
+    logActivity(db, actor, "accounting.period_closed", "local_accounting_periods", period.id,
+      { no, line_count: ids.length, total_debit: totalDebit, total_credit: totalCredit,
+        net_income: creditToRetained, retained_earnings_account_id: retained.id, entry_date: entryDate });
+    return { ok: true, id: ids[0], no, line_count: ids.length, total_debit: totalDebit, total_credit: totalCredit, net_income: creditToRetained };
+  }
+  if (actionId === "purchases.payment") {
+    const day = b.payment_date || nowIso().slice(0, 10);
+    assertAccountingPeriodOpen(day);
+    const supplier = db.prepare("select * from local_suppliers where id=?").get(b.supplier_id);
+    if (!supplier) throw new CloudError("المورد غير موجود", 400);
+    const amount = num(b.amount);
+    if (!(amount > 0)) throw new CloudError("المبلغ يجب أن يكون أكبر من صفر", 400);
+    if (b.bill_id) {
+      const bill = db.prepare("select * from local_supplier_bills where id=?").get(b.bill_id);
+      if (!bill || bill.supplier_id !== b.supplier_id) throw new CloudError("الفاتورة المحددة لا تخص هذا المورد", 400);
+    }
+    const id = rid("suppay");
+    const no = nextNo("SPAY");
+    db.prepare(`insert into local_supplier_payments
+      (id,tenant_id,no,supplier_id,bill_id,payment_date,amount,method_name,notes,created_at,updated_at)
+      values(?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(id, tenantId, no, b.supplier_id, b.bill_id || null, day, amount, b.method_name || "cash", b.notes, nowIso(), nowIso());
+    logActivity(db, actor, "purchases.payment.recorded", "local_supplier_payments", id,
+      { no, supplier_id: b.supplier_id, bill_id: b.bill_id || null, amount, payment_date: day });
+    return { ok: true, id, no, amount };
+  }
 
   if (actionId === "hr.attendance.in" || actionId === "hr.attendance.out") {
     const emp = db.prepare("select * from local_hr_employees where id=?").get(b.employee_id);
@@ -1054,10 +1191,15 @@ export function moduleOptions(db) {
     ["account", "local_accounts", "name"],
     ["employee", "local_hr_employees", "full_name"],
     ["contact", "local_crm_contacts", "name"],
+    ["supplier", "local_suppliers", "name"],
   ]) {
     try { opts[key] = db.prepare(`select id, ${col} as label from ${table} where is_active is null or is_active=1 order by ${col} limit 500`).all(); }
     catch { opts[key] = []; }
   }
+  try { opts.bill = db.prepare("select id, coalesce(no, substr(id,1,8)) as label from local_supplier_bills order by coalesce(due_date, bill_date, created_at) desc limit 500").all(); }
+  catch { opts.bill = []; }
+  try { opts.period = db.prepare("select id, name as label from local_accounting_periods order by start_date desc limit 200").all(); }
+  catch { opts.period = []; }
   return opts;
 }
 

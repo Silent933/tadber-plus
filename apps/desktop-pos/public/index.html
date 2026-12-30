@@ -50,7 +50,7 @@
       </header>
 
       <main id="mainContent" class="app-content">
-        <!-- Dashboard -->
+        <!-- Dashboard (quick summary only) -->
         <section id="view-dashboard" class="view" hidden>
           <div class="view-head">
             <h2>لوحة التحكم</h2>
@@ -58,83 +58,114 @@
           </div>
           <div id="dashCards" class="cards"></div>
           <div class="panel">
-            <h3>سعر الصرف (تحكم سريع)</h3>
-            <p class="muted small">يُستخدم للأصناف ذات التسعير المرتبط بالعملة. تغيير السعر هنا يؤثر على الأسعار الجديدة فقط (الفواتير القديمة محفوظة بلقطة السعر).</p>
-            <div class="row">
-              <label>من عملة<input id="dashFxFrom" value="USD" dir="ltr" /></label>
-              <label>إلى عملة<input id="dashFxTo" value="SYP" dir="ltr" /></label>
-              <label>سعر الصرف<input id="dashFxRate" type="number" step="0.0001" min="0" /></label>
-              <button id="btnDashSaveFx" class="primary" type="button">حفظ سعر الصرف</button>
-            </div>
-            <div id="dashFxMsg" class="msg"></div>
-            <div id="dashFxList" class="list small"></div>
+            <h3>اختصارات سريعة</h3>
+            <div id="dashQuick" class="quick"></div>
+            <div id="dashStatus" class="muted small" style="margin-top:8px"></div>
           </div>
           <div class="grid2">
             <div class="panel">
-              <h3>???????? ??? ?????</h3>
-              <div id="repSalesByDay" class="list small"></div>
+              <h3>نواقص المخزون</h3>
+              <div id="dashLowStock" class="list small"></div>
             </div>
             <div class="panel">
-              <h3>???? ???????? ??????</h3>
-              <div id="repTopProducts" class="list small"></div>
+              <h3>سعر الصرف (تحكم سريع)</h3>
+              <p class="muted small">يُستخدم للأصناف ذات التسعير المرتبط بالعملة. تغيير السعر هنا يؤثر على الأسعار الجديدة فقط (الفواتير القديمة محفوظة بلقطة السعر).</p>
+              <div class="row">
+                <label>من عملة<input id="dashFxFrom" value="USD" dir="ltr" /></label>
+                <label>إلى عملة<input id="dashFxTo" value="SYP" dir="ltr" /></label>
+                <label>سعر الصرف<input id="dashFxRate" type="number" step="0.0001" min="0" /></label>
+                <button id="btnDashSaveFx" class="primary" type="button">حفظ سعر الصرف</button>
+              </div>
+              <div id="dashFxMsg" class="msg"></div>
+              <div id="dashFxList" class="list small"></div>
             </div>
           </div>
-          <div class="grid2">
+        </section>
+
+        <!-- Detailed reports (standalone section, tabbed data tables) -->
+        <section id="view-reports" class="view" hidden>
+          <div class="view-head">
+            <div>
+              <h2>التقارير</h2>
+              <span class="muted small">جداول بيانات محلية واضحة: المبيعات، المخزون، المحاسبة، الذمم، الموردون، وفحوص الاتساق</span>
+            </div>
+            <span id="repConsistency" class="badge"></span>
+          </div>
+          <div class="panel">
+            <div class="row" style="margin:0">
+              <label>من تاريخ<input id="repFrom" type="date" /></label>
+              <label>إلى تاريخ<input id="repTo" type="date" /></label>
+              <button id="btnLoadReports" class="primary" type="button">تحديث التقارير</button>
+              <button id="btnPrintReports" class="ghost" type="button">طباعة / PDF</button>
+              <button id="btnExportReports" class="ghost" type="button">تصدير CSV</button>
+            </div>
+            <div class="row" style="margin:6px 0 0">
+              <span class="muted small">فترة سريعة:</span>
+              <button type="button" class="ghost" data-rep-range="today">اليوم</button>
+              <button type="button" class="ghost" data-rep-range="month">هذا الشهر</button>
+              <button type="button" class="ghost" data-rep-range="30">آخر 30 يومًا</button>
+              <button type="button" class="ghost" data-rep-range="all">الكل</button>
+              <label style="max-width:340px">بحث داخل الجداول<input id="repFilter" placeholder="اكتب اسم صنف، مورد، رقم فاتورة..." /></label>
+            </div>
+            <div id="repMsg" class="msg"></div>
+          </div>
+
+          <div id="repTabs" class="tabs" role="tablist">
+            <button type="button" class="tab active" data-rep-tab="overview">نظرة عامة</button>
+            <button type="button" class="tab manager-only" data-rep-tab="accounting">المحاسبة</button>
+            <button type="button" class="tab manager-only" data-rep-tab="balances">الذمم والموردون</button>
+            <button type="button" class="tab manager-only" data-rep-tab="checks">فحوص الاتساق</button>
+          </div>
+
+          <div id="repTab-overview" class="rep-pane">
+            <div id="repKpis" class="cards"></div>
+            <div class="grid2">
+              <div class="panel"><h3>المبيعات حسب اليوم</h3><div id="repSalesByDay"></div></div>
+              <div class="panel"><h3>أفضل المنتجات مبيعًا</h3><div id="repTopProducts"></div></div>
+            </div>
+            <div class="grid2">
+              <div class="panel"><h3>توزيع طرق الدفع</h3><div id="repPayMix"></div></div>
+              <div class="panel"><h3>نواقص المخزون</h3><div id="repLowStock"></div></div>
+            </div>
+            <div class="grid2">
+              <div class="panel"><h3>أحدث المبيعات</h3><div id="repRecentSales"></div></div>
+              <div class="panel"><h3>ملخص العمليات والروابط</h3><div id="repOps"></div></div>
+            </div>
+          </div>
+
+          <div id="repTab-accounting" class="rep-pane manager-only" hidden>
+            <div class="panel"><h3>قائمة الدخل</h3><div id="repIncomeStatement"></div></div>
+            <div class="panel"><h3>الميزانية العمومية المبسطة</h3><div id="repBalanceSheet"></div></div>
             <div class="panel">
-              <h3>??? ?????</h3>
-              <div id="repPayMix" class="list small"></div>
+              <h3>ميزان المراجعة وكشف الحساب</h3>
+              <div class="row">
+                <select id="repLedgerAccount" aria-label="اختر الحساب"><option value="">اختر حسابًا لكشفه...</option></select>
+                <button id="btnLoadLedger" class="ghost" type="button">عرض كشف الحساب</button>
+                <span id="repTrialSummary" class="badge"></span>
+              </div>
+              <div id="repTrialBalance"></div>
+              <div id="repLedger" style="margin-top:12px"></div>
             </div>
+            <div class="panel"><h3>الإغلاق المحاسبي للفترة (قيود الإغلاق والأرباح المحتجزة)</h3><div id="repPeriodClose"></div></div>
+          </div>
+
+          <div id="repTab-balances" class="rep-pane manager-only" hidden>
+            <div class="panel"><h3>أعمار ذمم العملاء (من تاريخ الفاتورة)</h3><div id="repAging"></div></div>
+            <div class="panel"><h3>كشوفات العملاء / الذمم</h3><div id="repCustomerStatements"></div></div>
+            <div class="panel"><h3>أعمار ذمم الموردين (من تاريخ الاستحقاق)</h3><div id="repApAging"></div></div>
+            <div class="panel"><h3>فواتير الموردين غير المسددة</h3><div id="repApBills"></div></div>
+            <div class="grid2">
+              <div class="panel"><h3>ملخص مستحقات الموردين</h3><div id="repSupplierDues"></div></div>
+              <div class="panel"><h3>كشوفات الموردين</h3><div id="repSupplierStatements"></div></div>
+            </div>
+          </div>
+
+          <div id="repTab-checks" class="rep-pane manager-only" hidden>
             <div class="panel">
-              <h3>??????? ???????</h3>
-              <div id="repLowStock" class="list small"></div>
+              <h3>فحوص الاتساق (نفس مصدر البيانات)</h3>
+              <p class="muted small">تتحقق هذه الفحوص من تطابق المبيعات والقيود والميزان والذمم والموردين. أي نتيجة «مراجعة» تعني وجود فرق يحتاج فحصًا.</p>
+              <div id="repChecks"></div>
             </div>
-          </div>
-          <div class="grid2">
-            <div class="panel">
-              <h3>???? ????????</h3>
-              <div id="repRecentSales" class="list small"></div>
-            </div>
-            <div class="panel">
-              <h3>???? ??????/??????</h3>
-              <div id="repOps" class="list small"></div>
-            </div>
-          </div>
-          <div class="panel manager-only">
-            <h3>???? ????? ??????? (???? ????)</h3>
-            <div id="repChecks" class="list small"></div>
-          </div>
-          <div class="panel manager-only">
-            <h3>????? ????? / ????????? ??? ??????? (?????? ?? ???????? ???????)</h3>
-            <div id="repAging" class="list small"></div>
-          </div>
-          <div class="panel manager-only">
-            <h3>??? ???? ????/??? (??? ?????? ?????? ??? ????????)</h3>
-            <div id="repCustomerStatements" class="list small"></div>
-          </div>
-          <div class="panel manager-only">
-            <h3>????? ????? (????????? / ????????? / ??????)</h3>
-            <div id="repIncomeStatement" class="list small"></div>
-          </div>
-          <div class="panel manager-only">
-            <h3>????????? ???????? (???? ???? ?????)</h3>
-            <div id="repBalanceSheet" class="list small"></div>
-          </div>
-          <div class="panel manager-only">
-            <h3>????? ???????? ????? ??????? ??? ????</h3>
-            <div class="row" style="margin-bottom:10px">
-              <select id="repLedgerAccount" aria-label="???? ???? ???????"><option value="">???? ?????? ??????...</option></select>
-              <button id="btnLoadLedger" class="ghost" type="button">??? ???? ???????</button>
-              <span id="repTrialSummary" class="badge"></span>
-          </div>
-          <div class="panel manager-only">
-            <h3>ميزان المراجعة وكشف الحساب</h3>
-            <div class="row" style="margin-bottom:10px">
-              <select id="repLedgerAccount" aria-label="اختر الحساب"><option value="">اختر حسابًا لكشفه...</option></select>
-              <button id="btnLoadLedger" class="ghost" type="button">عرض كشف الحساب</button>
-              <span id="repTrialSummary" class="badge"></span>
-            </div>
-            <div id="repTrialBalance" class="list small"></div>
-            <div id="repLedger" class="list small" style="margin-top:10px"></div>
           </div>
         </section>
 
